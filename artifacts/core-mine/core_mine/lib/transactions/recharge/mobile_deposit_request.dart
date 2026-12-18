@@ -1,0 +1,53 @@
+import 'package:uuid/uuid.dart';
+
+String normalizeDepositNumber(String value) =>
+    value.trim().replaceAll(RegExp(r'[\s().-]'), '');
+
+bool isValidDepositNumber(String value) =>
+    RegExp(r'^\+?[0-9]{6,15}$').hasMatch(normalizeDepositNumber(value));
+
+/// Keeps a request identity across retries, including uncertain network errors.
+class MobileDepositRequest {
+  String? _requestId;
+  String? _fingerprint;
+  bool _sending = false;
+
+  Future<bool> submit({
+    required int? amount,
+    required String number,
+    required String network,
+    required Future<dynamic> Function(Map<String, dynamic>) send,
+  }) async {
+    if (_sending) return false;
+    if (amount == null || amount < 3000) {
+      throw const FormatException('Le montant minimum de recharge est de 3000.');
+    }
+    if (!isValidDepositNumber(number)) {
+      throw const FormatException('Saisis un numéro de dépôt valide.');
+    }
+    if (!['MTN', 'Orange'].contains(network)) {
+      throw const FormatException('Réseau de dépôt invalide.');
+    }
+    final account = normalizeDepositNumber(number);
+    final fingerprint = '$amount|$account|$network';
+    if (_fingerprint != fingerprint) {
+      _fingerprint = fingerprint;
+      _requestId = const Uuid().v4();
+    }
+    _sending = true;
+    try {
+      final result = await send({
+        'p_request_id': _requestId,
+        'p_amount': amount,
+        'p_reseau': network,
+        'p_numero_compte': account,
+      });
+      if (result is! num) {
+        throw StateError('La demande de recharge n’a pas été confirmée.');
+      }
+      return true;
+    } finally {
+      _sending = false;
+    }
+  }
+}

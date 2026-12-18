@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    Alternatively, build your application passing the --base-href parameter
+    specifying the new root path of your web app.
+
+    Fore more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Core Mine">
+
+  
+
+  
+
+  <!-- Favicon -->
+  <link rel="icon" href="favicon.png" type="image/png"/>
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  
+
+  <!-- Open Graph & SEO tags -->
+  <meta property="og:title" content="Core Mine" />
+  <meta property="og:description" content="Gérez vos actifs, récompenses et transactions depuis votre espace Core Mine." />
+  <meta property="og:image" content="/assets/assets/images/home_c1.png" /> 
+  <meta name="twitter:title" content="Core Mine" />
+  <meta name="twitter:description" content="Gérez vos actifs, récompenses et transactions depuis votre espace Core Mine." />
+  <meta name="twitter:image" content="/assets/assets/images/home_c1.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <title>Core Mine</title>
+  <meta name="description" content="Gérez vos actifs, récompenses et transactions depuis votre espace Core Mine." />
+    
+
+  <!-- Status Bar color in Safari browser (iOS) and PWA -->
+  <meta name="theme-color" content="#0B0D12">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://ixfrmsbzuvilntgiokdz.supabase.co">
+  <link rel="preload" href="main.dart.js" as="script">
+  <style>
+    body { margin: 0; background: #0b0d12; }
+    #boot-status { position: fixed; inset: 0; display: grid;
+      place-content: center; text-align: center; color: #ffe267;
+      font: 15px system-ui, sans-serif; }
+    #boot-status::before { content: ""; width: 28px; height: 28px;
+      margin: 0 auto 14px; border: 3px solid #45402b;
+      border-top-color: #ffe267; border-radius: 50%;
+      animation: loading 0.8s linear infinite; }
+    @keyframes loading { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      #boot-status::before { animation: none; }
+    }
+  </style>
+  
+</head>
+<body>
+  <div id="boot-status" role="status">Chargement de CoreMine…</div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      document.getElementById('boot-status')?.remove();
+    });
+  </script>
+  
+  
+  
+  
+  
+  
+  <script>
+    {{flutter_bootstrap_js}}
+  </script>
+</body>
+</html>

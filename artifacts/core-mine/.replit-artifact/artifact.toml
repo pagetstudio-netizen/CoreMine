@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "CoreMine"
+description = "Application Flutter CoreMine déployée en aperçu web sur Replit sans modification du design ni de l'interface."
+version = "1.0.0"
+id = "artifacts/core-mine"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22226
+
+[services.development]
+run = "pnpm --filter @workspace/core-mine run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/core-mine", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/core-mine/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22226"
+BASE_PATH = "/"

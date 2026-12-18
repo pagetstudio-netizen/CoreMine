@@ -1,0 +1,1129 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '/backend/supabase/supabase.dart';
+import 'admin_style.dart';
+import 'admin_user_id.dart';
+import 'admin_user_profile_sheet.dart';
+
+class AdminUsersTab extends StatefulWidget {
+  const AdminUsersTab({super.key, required this.onChanged});
+
+  final VoidCallback onChanged;
+
+  @override
+  State<AdminUsersTab> createState() => _AdminUsersTabState();
+}
+
+class _AdminUsersTabState extends State<AdminUsersTab> {
+  static const _roles = ['user', 'promoter', 'admin'];
+  final TextEditingController _searchController = TextEditingController();
+  final Map<String, Future<List<Map<String, dynamic>>>> _userFutures = {};
+  Timer? _searchTimer;
+  bool _working = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadUsers();
+  }
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadUsers(String role) async {
+    final search = _searchController.text.trim();
+    final result = await SupaFlow.client.rpc(
+      'admin_list_users',
+      params: {
+        'p_role': role,
+        'p_search': search.isEmpty ? null : search,
+      },
+    );
+    if (result is! List) {
+      throw StateError('Invalid user list response');
+    }
+    return result
+        .map((entry) => Map<String, dynamic>.from(entry as Map))
+        .toList();
+  }
+
+  void _reloadUsers() {
+    if (!mounted) return;
+    setState(() {
+      for (final role in _roles) {
+        _userFutures[role] = _loadUsers(role);
+      }
+    });
+  }
+
+  void _onSearchChanged(String _) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 350), _reloadUsers);
+  }
+
+  String _amount(dynamic value) {
+    final number = (value as num?)?.toDouble() ?? 0;
+    return '${number.toStringAsFixed(number == number.roundToDouble() ? 0 : 2)} F';
+  }
+
+  String _roleName(String role) => switch (role) {
+        'admin' => 'Administrateur',
+        'promoter' => 'Promoteur',
+        _ => 'Utilisateur',
+      };
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  Future<void> _runAction(
+    Future<void> Function() action,
+    String successMessage,
+  ) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      await action();
+      _reloadUsers();
+      widget.onChanged();
+      _message(successMessage);
+    } catch (_) {
+      _message('Action impossible. Actualise la liste et réessaie.');
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _changeRole(Map<String, dynamic> user) async {
+    var selectedRole = user['role'] as String? ?? 'user';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Modifier le rôle'),
+          content: DropdownButtonFormField<String>(
+            value: selectedRole,
+            decoration: const InputDecoration(
+              labelText: 'Rôle',
+              border: OutlineInputBorder(),
+            ),
+            items: _roles
+                .map(
+                  (role) => DropdownMenuItem(
+                    value: role,
+                    child: Text(_roleName(role)),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) {
+              if (value != null) {
+                setDialogState(() => selectedRole = value);
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, selectedRole),
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || result == user['role']) return;
+
+    await _runAction(
+      () async => SupaFlow.client.rpc(
+        'admin_change_user_role',
+        params: {'p_user_id': user['id'], 'p_role': result},
+      ),
+      'Rôle modifié.',
+    );
+  }
+
+  Future<void> _adjustBalance(Map<String, dynamic> user) async {
+    final deltaController = TextEditingController();
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Modifier le solde'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Solde actuel : ${_amount(user['solde'])}'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: deltaController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                      signed: true, decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Ajustement (ex. 500 ou -250)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLength: 300,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Motif obligatoire',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Appliquer'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    final delta = double.tryParse(
+      deltaController.text.trim().replaceAll(',', '.'),
+    );
+    final reason = reasonController.text.trim();
+    deltaController.dispose();
+    reasonController.dispose();
+    if (!confirmed) return;
+    if (delta == null || delta == 0 || reason.isEmpty) {
+      _message('Saisis un ajustement non nul et un motif.');
+      return;
+    }
+
+    await _runAction(
+      () async => SupaFlow.client.rpc(
+        'admin_adjust_user_balance',
+        params: {
+          'p_user_id': user['id'],
+          'p_delta': delta,
+          'p_reason': reason,
+        },
+      ),
+      'Solde modifié. L’ajustement positif est inclus dans revenu_auj.',
+    );
+  }
+
+  Future<void> _assignProduct(Map<String, dynamic> user) async {
+    try {
+      final products = await ProduitsTable().queryRows(
+        queryFn: (query) =>
+            query.eq('disponibilite', true).order('montant', ascending: true),
+      );
+      if (!mounted) return;
+      if (products.isEmpty) {
+        _message('Aucun produit disponible.');
+        return;
+      }
+
+      final selectedId = await showDialog<int>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('Attribuer un produit sans débit'),
+          children: products
+              .map(
+                (product) => SimpleDialogOption(
+                  onPressed: () => Navigator.pop(dialogContext, product.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      '${product.nomProduits ?? 'Produit'} · ${product.montant ?? 0} F',
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      );
+      if (selectedId == null) return;
+
+      await _runAction(
+        () async => SupaFlow.client.rpc(
+          'admin_assign_product',
+          params: {'p_user_id': user['id'], 'p_product_id': selectedId},
+        ),
+        'Produit attribué.',
+      );
+    } catch (_) {
+      _message('Impossible de charger les produits disponibles.');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _loadUserProducts(String userId) async {
+    final result = await SupaFlow.client.rpc(
+      'admin_list_user_products',
+      params: {'p_user_id': userId},
+    );
+    if (result is! List) {
+      throw StateError('Invalid user products response');
+    }
+    return result
+        .map((entry) => Map<String, dynamic>.from(entry as Map))
+        .toList();
+  }
+
+  Future<bool> _removeUserProduct(
+    Map<String, dynamic> user,
+    Map<String, dynamic> product,
+  ) async {
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            icon: const Icon(Icons.remove_circle_outline, color: adminTeal),
+            title: const Text('Retirer ce produit ?'),
+            content: Text(
+              '« ${product['nom'] ?? 'Produit'} » sera retiré du compte. '
+              'Ses revenus futurs s’arrêteront et tout revenu arrivé à '
+              'échéance mais non collecté sera perdu. Le montant de '
+              '${_amount(product['montant'])} ne sera pas remboursé ; les '
+              'revenus déjà versés ne seront pas repris.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFB54745),
+                ),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Retirer le produit'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed) return false;
+
+    final positionNum = (product['num'] as num?)?.toInt();
+    if (positionNum == null) {
+      _message('Ce produit ne peut pas être identifié.');
+      return false;
+    }
+
+    await _runAction(
+      () async => SupaFlow.client.rpc(
+        'admin_remove_user_product',
+        params: {
+          'p_user_id': user['id'],
+          'p_position_num': positionNum,
+        },
+      ),
+      'Produit retiré. Aucun remboursement n’a été effectué.',
+    );
+    return true;
+  }
+
+  Future<void> _manageProducts(Map<String, dynamic> user) async {
+    final userId = user['id']?.toString() ?? '';
+    if (userId.isEmpty) {
+      _message('Impossible d’identifier cet utilisateur.');
+      return;
+    }
+
+    var productsFuture = _loadUserProducts(userId);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: adminCanvas,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final height = MediaQuery.sizeOf(context).height * 0.84;
+          return SizedBox(
+            height: height,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 16, 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Produits de l’utilisateur',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(
+                                    color: adminInk,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              (user['email'] as String?)?.isNotEmpty == true
+                                  ? user['email'] as String
+                                  : 'Compte utilisateur',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: adminMuted),
+                            ),
+                            AdminUserId(
+                              userId: userId,
+                              onOpen: () =>
+                                  showAdminUserProfile(sheetContext, userId),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      FilledButton.icon(
+                        onPressed: _working
+                            ? null
+                            : () async {
+                                await _assignProduct(user);
+                                if (sheetContext.mounted) {
+                                  setSheetState(() {
+                                    productsFuture = _loadUserProducts(userId);
+                                  });
+                                }
+                              },
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Attribuer'),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: adminBorder),
+                Expanded(
+                  child: FutureBuilder<List<Map<String, dynamic>>>(
+                    future: productsFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return AdminEmptyState(
+                          icon: Icons.cloud_off_outlined,
+                          title: 'Produits indisponibles',
+                          message: 'Vérifiez la connexion puis réessayez.',
+                          action: OutlinedButton.icon(
+                            onPressed: () => setSheetState(() {
+                              productsFuture = _loadUserProducts(userId);
+                            }),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Réessayer'),
+                          ),
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(
+                          child: CircularProgressIndicator(),
+                        );
+                      }
+
+                      final products = snapshot.data!;
+                      if (products.isEmpty) {
+                        return AdminEmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: 'Aucun produit sur ce compte',
+                          message:
+                              'Attribuez un produit pour le voir apparaître ici.',
+                          action: FilledButton.icon(
+                            onPressed: _working
+                                ? null
+                                : () async {
+                                    await _assignProduct(user);
+                                    if (sheetContext.mounted) {
+                                      setSheetState(() {
+                                        productsFuture =
+                                            _loadUserProducts(userId);
+                                      });
+                                    }
+                                  },
+                            icon: const Icon(Icons.add),
+                            label: const Text('Attribuer un produit'),
+                          ),
+                        );
+                      }
+
+                      return ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                        itemCount: products.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final product = products[index];
+                          final expiresAt =
+                              DateTime.tryParse('${product['expires_at']}');
+                          final canCollect = expiresAt != null &&
+                              !expiresAt.isAfter(DateTime.now());
+                          final remaining = (product['temps'] as num?)?.toInt();
+                          return Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: adminMint,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: const Icon(
+                                      Icons.memory_outlined,
+                                      color: adminTeal,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          product['nom']
+                                                      ?.toString()
+                                                      .isNotEmpty ==
+                                                  true
+                                              ? product['nom'].toString()
+                                              : 'Produit sans nom',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                color: adminInk,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 7,
+                                          children: [
+                                            AdminBadge(
+                                              label:
+                                                  'Montant : ${_amount(product['montant'])}',
+                                              color: adminTeal,
+                                              icon: Icons
+                                                  .account_balance_wallet_outlined,
+                                            ),
+                                            AdminBadge(
+                                              label:
+                                                  'Revenu : ${_amount(product['revenu'])}',
+                                              color: const Color(0xFF9B702D),
+                                              icon: Icons.trending_up,
+                                            ),
+                                          ],
+                                        ),
+                                        if (remaining != null) ...[
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            '$remaining période${remaining > 1 ? 's' : ''} restante${remaining > 1 ? 's' : ''}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(color: adminMuted),
+                                          ),
+                                        ],
+                                        if (canCollect) ...[
+                                          const SizedBox(height: 8),
+                                          const AdminBadge(
+                                            label: 'Revenu disponible',
+                                            color: Color(0xFF24744D),
+                                            icon: Icons.check_circle_outline,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    tooltip: 'Retirer ce produit',
+                                    onPressed: _working
+                                        ? null
+                                        : () async {
+                                            final removed =
+                                                await _removeUserProduct(
+                                                    user, product);
+                                            if (removed &&
+                                                sheetContext.mounted) {
+                                              setSheetState(() {
+                                                productsFuture =
+                                                    _loadUserProducts(userId);
+                                              });
+                                            }
+                                          },
+                                    style: IconButton.styleFrom(
+                                      foregroundColor: const Color(0xFFB54745),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _toggleBan(Map<String, dynamic> user) async {
+    final banned = user['is_banned'] == true;
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(banned ? 'Débannir le compte' : 'Bannir le compte'),
+            content: Text(
+              banned
+                  ? 'L’utilisateur pourra se reconnecter après cette action.'
+                  : 'L’utilisateur ne pourra plus ouvrir de nouvelle session.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(banned ? 'Débannir' : 'Bannir'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed) return;
+
+    await _runAction(
+      () async => SupaFlow.client.rpc(
+        'admin_set_user_banned',
+        params: {'p_user_id': user['id'], 'p_banned': !banned},
+      ),
+      banned ? 'Compte débanni.' : 'Compte banni.',
+    );
+  }
+
+  Future<void> _changePassword(Map<String, dynamic> user) async {
+    final passwordController = TextEditingController();
+    final confirmationController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    try {
+      final password = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          var obscurePassword = true;
+          return StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Modifier le mot de passe'),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: passwordController,
+                      obscureText: obscurePassword,
+                      maxLength: 72,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: 'Nouveau mot de passe',
+                        suffixIcon: IconButton(
+                          onPressed: () => setDialogState(
+                            () => obscurePassword = !obscurePassword,
+                          ),
+                          icon: Icon(
+                            obscurePassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                        ),
+                      ),
+                      validator: (value) {
+                        final password = value ?? '';
+                        if (password.length < 8) {
+                          return 'Saisis au moins 8 caractères.';
+                        }
+                        if (password.length > 72 ||
+                            utf8.encode(password).length > 72) {
+                          return 'Le mot de passe ne peut pas dépasser 72 octets.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: confirmationController,
+                      obscureText: obscurePassword,
+                      maxLength: 72,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirmer le mot de passe',
+                      ),
+                      validator: (value) => value != passwordController.text
+                          ? 'Les mots de passe ne correspondent pas.'
+                          : null,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Les sessions existantes de cet utilisateur seront fermées.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Annuler'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (formKey.currentState?.validate() ?? false) {
+                      Navigator.pop(dialogContext, passwordController.text);
+                    }
+                  },
+                  child: const Text('Enregistrer'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      if (password == null) return;
+
+      await _runAction(
+        () async => SupaFlow.client.rpc(
+          'admin_set_user_password',
+          params: {'p_user_id': user['id'], 'p_password': password},
+        ),
+        'Mot de passe modifié. Les sessions existantes ont été fermées.',
+      );
+    } finally {
+      passwordController.dispose();
+      confirmationController.dispose();
+    }
+  }
+
+  Widget _accountMetric({
+    required String title,
+    required String value,
+    required IconData icon,
+  }) =>
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: adminCanvas,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 17, color: adminTeal),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: adminMuted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: adminInk,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _userCard(Map<String, dynamic> user) {
+    final id = user['id']?.toString() ?? '';
+    final isSelf = id == SupaFlow.client.auth.currentUser?.id;
+    final role = user['role'] as String? ?? 'user';
+    final banned = user['is_banned'] == true;
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => showAdminUserProfile(context, id),
+        child: LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth < 560 ? 2 : 3;
+          final metricWidth =
+              (constraints.maxWidth - 32 - (columns - 1) * 8) / columns;
+          final email = (user['email'] as String?)?.trim();
+          final title = email?.isNotEmpty == true
+              ? email!
+              : 'Compte utilisateur';
+          final avatarLetter =
+              title.isNotEmpty ? title.substring(0, 1).toUpperCase() : '?';
+
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: adminMint,
+                      foregroundColor: adminTeal,
+                      child: Text(
+                        avatarLetter,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    color: adminInk,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 4),
+                            AdminUserId(
+                              userId: id,
+                              onOpen: () => showAdminUserProfile(context, id),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AdminBadge(
+                      label: banned ? 'Banni' : _roleName(role),
+                      color: banned
+                          ? const Color(0xFFB54745)
+                          : role == 'admin'
+                              ? const Color(0xFF80611E)
+                              : adminTeal,
+                      icon: banned
+                          ? Icons.block
+                          : role == 'admin'
+                              ? Icons.admin_panel_settings_outlined
+                              : role == 'promoter'
+                                  ? Icons.campaign_outlined
+                                  : Icons.person_outline,
+                    ),
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 15),
+                  child: Divider(height: 1, color: adminBorder),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    SizedBox(
+                      width: metricWidth,
+                      child: _accountMetric(
+                        title: 'Solde',
+                        value: _amount(user['solde']),
+                        icon: Icons.account_balance_wallet_outlined,
+                      ),
+                    ),
+                    SizedBox(
+                      width: metricWidth,
+                      child: _accountMetric(
+                        title: 'Revenu du jour',
+                        value: _amount(user['revenu_auj']),
+                        icon: Icons.trending_up,
+                      ),
+                    ),
+                    SizedBox(
+                      width: metricWidth,
+                      child: _accountMetric(
+                        title: 'Dépôts cumulés',
+                        value: _amount(user['tt_recharge']),
+                        icon: Icons.south_west,
+                      ),
+                    ),
+                    SizedBox(
+                      width: metricWidth,
+                      child: _accountMetric(
+                        title: 'Retraits cumulés',
+                        value: _amount(user['tt_retrait']),
+                        icon: Icons.north_east,
+                      ),
+                    ),
+                    SizedBox(
+                      width: metricWidth,
+                      child: _accountMetric(
+                        title: 'Revenus cumulés',
+                        value: _amount(user['tt_revenu']),
+                        icon: Icons.insights_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Actions sur le compte',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: adminMuted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => showAdminUserProfile(context, id),
+                      icon: const Icon(Icons.person_outline, size: 18),
+                      label: const Text('Voir le profil'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _working ? null : () => _changeRole(user),
+                      icon: const Icon(Icons.badge_outlined, size: 18),
+                      label: const Text('Rôle'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _working ? null : () => _adjustBalance(user),
+                      icon: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('Solde'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _working ? null : () => _assignProduct(user),
+                      icon: const Icon(Icons.add_box_outlined, size: 18),
+                      label: const Text('Attribuer un produit'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _working ? null : () => _manageProducts(user),
+                      icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                      label: const Text('Gérer les produits'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed:
+                          _working || isSelf ? null : () => _toggleBan(user),
+                      icon: Icon(
+                        banned ? Icons.lock_open : Icons.block,
+                        size: 18,
+                      ),
+                      label: Text(banned ? 'Débannir' : 'Bannir'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _working ? null : () => _changePassword(user),
+                      icon: const Icon(Icons.password, size: 18),
+                      label: const Text('Changer le mot de passe'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+      ),
+    );
+  }
+
+  Widget _userList(String role) => FutureBuilder<List<Map<String, dynamic>>>(
+        future: _userFutures[role],
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const AdminEmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Utilisateurs indisponibles',
+              message: 'Vérifiez votre connexion puis réessayez.',
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final users = snapshot.data!;
+          if (users.isEmpty) {
+            return const AdminEmptyState(
+              icon: Icons.person_search_outlined,
+              title: 'Aucun utilisateur trouvé',
+              message:
+                  'Essayez une autre adresse e-mail ou un autre identifiant.',
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: () async => _reloadUsers(),
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              itemCount: users.length,
+              itemBuilder: (context, index) => Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _userCard(users[index]),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: adminTheme(Theme.of(context)),
+        child: DefaultTabController(
+          length: 3,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: adminTeal,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.manage_accounts_outlined,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Gestion des utilisateurs',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(
+                                      color: adminInk,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Comptes, accès, soldes et produits',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: adminMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: _onSearchChanged,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: 'E-mail ou identifiant',
+                        suffixIcon: _searchController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Effacer la recherche',
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _reloadUsers();
+                                },
+                                icon: const Icon(Icons.close),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const TabBar(
+                isScrollable: true,
+                tabs: [
+                  Tab(text: 'Utilisateurs'),
+                  Tab(text: 'Promoteurs'),
+                  Tab(text: 'Administrateurs'),
+                ],
+              ),
+              const Divider(height: 1, color: adminBorder),
+              Expanded(
+                child: TabBarView(
+                  children: _roles.map(_userList).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}

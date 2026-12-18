@@ -1,0 +1,10 @@
+export '/codes/soustraction_double.dart';
+export '/codes/soustraction_int.dart';
+export '/codes/addition_int.dart';
+export '/codes/addition_double.dart';
+export '/codes/addition_doubledouble.dart';
+export '/codes/multiplication.dart';
+export '/codes/multiplication_copy2.dart';
+export '/codes/multiplication_copy.dart';
+export '/codes/soustraction_double_int.dart';
+export '/codes/add_days_to_date.dart';
