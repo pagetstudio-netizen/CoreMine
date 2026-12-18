@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "sh -c 'if [ ! -f core_mine/build/web/index.html ]; then (cd core_mine && flutter pub get && taskset -c 0 flutter build web --release --no-web-resources-cdn --pwa-strategy=none); fi && python3 flutter-scripts/serve_web.py'",
+    "dev": "sh -c 'if [ ! -f core_mine/build/web/index.html ]; then (cd core_mine && flutter pub get && taskset -c 0 flutter build web --release --no-web-resources-cdn --pwa-strategy=none); fi && node server.js'",
     "build": "sh -c 'cd core_mine && flutter pub get && taskset -c 0 flutter build web --release --no-web-resources-cdn --pwa-strategy=none && rm -rf ../dist/public && mkdir -p ../dist/public && cp -r build/web/. ../dist/public/'",
-    "serve": "python3 flutter-scripts/serve_web.py",
+    "serve": "node server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

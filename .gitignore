@@ -57,3 +57,4 @@ Thumbs.db
 # Flutter build caches
 artifacts/core-mine/core_mine/build/
 artifacts/core-mine/core_mine/.dart_tool/
+/generated-artifacts/
