@@ -10,6 +10,7 @@ import {
 } from "./middlewares/traffic-security";
 
 const app: Express = express();
+app.disable("x-powered-by");
 
 const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? "1");
 if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) {
@@ -41,6 +42,9 @@ app.use((_req, res, next) => {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (_req.secure) {
+    res.setHeader("Strict-Transport-Security", "max-age=15552000");
+  }
   next();
 });
 
@@ -104,9 +108,17 @@ app.use(
       return;
     }
     logger.error({ err: error }, "API request failed");
-    res.status(500).json({
-      code: "internal_error",
-      message: "The server could not complete the request.",
+    const parserError = error as { type?: string };
+    const status = parserError.type === "entity.too.large" ? 413
+      : parserError.type === "entity.parse.failed" ? 400
+        : 500;
+    res.status(status).json({
+      code: status === 413 ? "request_too_large"
+        : status === 400 ? "invalid_request"
+          : "internal_error",
+      message: status === 413 ? "The request body is too large."
+        : status === 400 ? "The request body is invalid."
+          : "The server could not complete the request.",
     });
   },
 );

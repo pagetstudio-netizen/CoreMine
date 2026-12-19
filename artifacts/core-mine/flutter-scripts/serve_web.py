@@ -1,58 +1,42 @@
 """Serve the Flutter web build with support for GoRouter's path URLs."""
 
-import gzip
-import io
 import os
-from functools import lru_cache, partial
+from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "core_mine" / "build" / "web"
 
-@lru_cache(maxsize=8)
-def compressed_file(path, modified_ns, size):
-    """Cache compression per build, not per request."""
-    return gzip.compress(Path(path).read_bytes(), compresslevel=6)
-
 
 class FlutterHandler(SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        root = WEB_ROOT.resolve()
+        target = Path(super().translate_path(path)).resolve()
+        try:
+            target.relative_to(root)
+        except ValueError:
+            return str(root / "__path_outside_web_root__")
+        return str(target)
+
     def send_response(self, code, message=None):
         self.response_status = code
         super().send_response(code, message)
 
     def send_head(self):
         request_path = urlsplit(self.path).path
+        decoded_path = unquote(request_path)
+        if any(
+            segment == ".."
+            for segment in decoded_path.replace("\\", "/").split("/")
+        ):
+            self.send_error(403)
+            return None
         target = Path(self.translate_path(request_path))
         # Only page routes fall back to index.html; missing assets stay 404s.
         if not target.exists() and not Path(request_path).suffix:
             self.path = "/index.html"
-            target = Path(self.translate_path("/index.html"))
-        if (
-            target.is_file()
-            and target.suffix in {".js", ".css", ".json", ".wasm", ".svg"}
-            and "gzip" in self.headers.get("Accept-Encoding", "")
-            and not self.headers.get("Range")
-        ):
-            stat = target.stat()
-            etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}-gzip"'
-            if self.headers.get("If-None-Match") == etag:
-                self.send_response(304)
-                self.send_header("ETag", etag)
-                self.send_header("Vary", "Accept-Encoding")
-                self.end_headers()
-                return None
-            content = compressed_file(str(target), stat.st_mtime_ns, stat.st_size)
-            self.send_response(200)
-            self.send_header("Content-Type", self.guess_type(str(target)))
-            self.send_header("Content-Encoding", "gzip")
-            self.send_header("Content-Length", str(len(content)))
-            self.send_header("ETag", etag)
-            self.send_header("Last-Modified", self.date_time_string(stat.st_mtime))
-            self.send_header("Vary", "Accept-Encoding")
-            self.end_headers()
-            return io.BytesIO(content)
         return super().send_head()
 
     def end_headers(self):

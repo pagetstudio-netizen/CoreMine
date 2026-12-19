@@ -20,6 +20,7 @@ Application Flutter CoreMine exécutée en aperçu web sur Replit, sans modifica
 - Catalogue initial vide : `pnpm --filter @workspace/api-server run seed-country-catalog` ajoute Togo, Bénin, Côte d’Ivoire et Cameroun avec les opérateurs validés. La commande ne remplace jamais un catalogue déjà présent; le bootstrap du premier admin initialise aussi les valeurs absentes.
 - Destinations de paiement (numéro marchand / lien) : à saisir dans le panel admin. Les catalogues `Produits` et `auto` restent à remplir avec les valeurs approuvées.
 - Serveur web de prévisualisation : Node.js (`artifacts/core-mine/server.js`) avec support des routes GoRouter
+- Sécurité API : régler `TRUST_PROXY_HOPS` selon le nombre de reverse proxies (1 par défaut) ; définir `CORS_ALLOWED_ORIGINS` avec les origines exactes si le site et l’API sont sur des domaines différents.
 - Préparer un paquet déployable sur Plesk : `pnpm --filter @workspace/core-mine run build:plesk` (archive dans `generated-artifacts/coremine-plesk.zip`)
 
 ## Where things live

@@ -95,7 +95,8 @@ export async function blockBannedIp(
   next: NextFunction,
 ): Promise<void> {
   const ip = clientIp(req);
-  if (!ip || req.path.startsWith("/api/ppay/callback/")) {
+  const originalPath = req.originalUrl.split("?", 1)[0] ?? "";
+  if (!ip || originalPath.startsWith("/api/ppay/callback/")) {
     next();
     return;
   }

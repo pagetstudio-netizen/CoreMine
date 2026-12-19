@@ -323,6 +323,11 @@ router.patch(
           "UPDATE auth_accounts SET password_hash = $1, updated_at = now() WHERE id = $2",
           [passwordHash, account.id],
         );
+        await pool.query(
+          `UPDATE auth_sessions SET revoked_at = now()
+           WHERE account_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+          [account.id, req.authUser!.sessionId],
+        );
       }
       if (req.body?.email && phoneFromEmail(req.body.email) !== account.phone) {
         authError(

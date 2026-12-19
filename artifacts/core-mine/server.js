@@ -82,6 +82,22 @@ const LONG_CACHE_EXTS = new Set([
 const gzipCache = new Map();
 const MAX_CACHE_ENTRIES = 16;
 
+function realPathInsideWebRoot(candidatePath) {
+  try {
+    const realRoot = fs.realpathSync(WEB_ROOT);
+    const realCandidate = fs.realpathSync(candidatePath);
+    if (
+      realCandidate !== realRoot &&
+      !realCandidate.startsWith(realRoot + path.sep)
+    ) {
+      return null;
+    }
+    return realCandidate;
+  } catch {
+    return null;
+  }
+}
+
 function getGzipped(filePath, mtimeMs, size) {
   const key = `${filePath}:${mtimeMs}:${size}`;
   const cached = gzipCache.get(key);
@@ -105,6 +121,9 @@ function resolveRequestFile(urlPathname) {
   } catch {
     return { status: 400 };
   }
+  if (decodedPath.split(/[\\/]/).some((segment) => segment === "..")) {
+    return { status: 403 };
+  }
 
   const normalized = path.posix.normalize(decodedPath).replace(/^\/+/, "");
   let targetPath = path.resolve(WEB_ROOT, normalized);
@@ -121,7 +140,8 @@ function resolveRequestFile(urlPathname) {
   }
 
   if (fs.existsSync(targetPath) && fs.statSync(targetPath).isFile()) {
-    return { status: 200, filePath: targetPath };
+    const safePath = realPathInsideWebRoot(targetPath);
+    return safePath ? { status: 200, filePath: safePath } : { status: 403 };
   }
 
   // Fallback SPA pour les routes Flutter GoRouter (ex: /register, /login)
@@ -129,7 +149,8 @@ function resolveRequestFile(urlPathname) {
   if (!path.extname(decodedPath)) {
     const indexPath = path.join(WEB_ROOT, "index.html");
     if (fs.existsSync(indexPath)) {
-      return { status: 200, filePath: indexPath };
+      const safePath = realPathInsideWebRoot(indexPath);
+      return safePath ? { status: 200, filePath: safePath } : { status: 403 };
     }
   }
 
@@ -137,6 +158,9 @@ function resolveRequestFile(urlPathname) {
 }
 
 const server = http.createServer((req, res) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405, {
       "Content-Type": "text/plain; charset=utf-8",
@@ -147,8 +171,8 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const parsedUrl = new URL(req.url || "/", "http://localhost");
-  const resolved = resolveRequestFile(parsedUrl.pathname);
+  const rawPath = String(req.url || "/").split("?", 1)[0] || "/";
+  const resolved = resolveRequestFile(rawPath);
 
   if (resolved.status !== 200 || !resolved.filePath) {
     res.writeHead(resolved.status, {

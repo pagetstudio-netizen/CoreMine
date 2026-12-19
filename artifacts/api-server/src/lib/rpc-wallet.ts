@@ -83,7 +83,15 @@ async function creditFirstPurchaseReferralCommissions(
       throw new RpcError("referral_sponsor_not_found", 404, "P0002");
     }
 
-    const benefitColumn = `benef_lv${referral.niveau}`;
+    const benefitColumns: Record<number, "benef_lv1" | "benef_lv2" | "benef_lv3"> = {
+      1: "benef_lv1",
+      2: "benef_lv2",
+      3: "benef_lv3",
+    };
+    const benefitColumn = benefitColumns[referral.niveau];
+    if (!benefitColumn) {
+      throw new RpcError("invalid_referral_level", 400, "22023");
+    }
     await client.query(
       `UPDATE "user" SET
          ${benefitColumn} = coalesce(${benefitColumn}, 0) + $1,

@@ -392,7 +392,7 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         [userId, await hashPassword(password)],
       );
       if (!result.rowCount) throw new RpcError("user_not_found", 404, "P0002");
-      await client.query("DELETE FROM auth_sessions WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM auth_sessions WHERE account_id = $1", [userId]);
       await recordAdminAction(client, actor.id, userId, "password_changed_by_admin");
       return true;
     }),
