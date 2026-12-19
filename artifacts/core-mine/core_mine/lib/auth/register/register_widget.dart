@@ -1397,6 +1397,7 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                               }
                                             }
 
+                                            var profileReady = false;
                                             try {
                                               await SupaFlow.client.rpc(
                                                 'initialize_profile',
@@ -1414,9 +1415,27 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                                       .trim(),
                                                 },
                                               );
-                                              await CountryPaymentDirectory
-                                                  .refreshCurrentUserCountry();
+                                              profileReady = true;
                                             } catch (_) {
+                                              // A lost response can happen after the server has
+                                              // committed the profile. Confirm before reporting
+                                              // an incomplete signup.
+                                              try {
+                                                profileReady = await UserTable()
+                                                        .querySingleRow(
+                                                      queryFn: (q) =>
+                                                          q.eqOrNull(
+                                                        'id',
+                                                        currentUserUid,
+                                                      ),
+                                                    ) !=
+                                                    null;
+                                              } catch (_) {
+                                                profileReady = false;
+                                              }
+                                            }
+
+                                            if (!profileReady) {
                                               if (!context.mounted) {
                                                 return;
                                               }
@@ -1425,12 +1444,21 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                                 SnackBar(
                                                   content: Text(
                                                     isFrench
-                                                        ? 'Le compte existe, mais son profil n’a pas pu être finalisé. Vérifie les informations et réessaie.'
-                                                        : 'The account exists, but its profile could not be completed. Check the information and try again.',
+                                                        ? 'Les informations du profil n’ont pas été enregistrées. Vérifie le pays et le code de parrainage.'
+                                                        : 'Profile details were not saved. Check the country and referral code.',
                                                   ),
                                                 ),
                                               );
                                               return;
+                                            }
+
+                                            // Currency refresh is optional; it must not turn a
+                                            // completed signup into an apparent profile failure.
+                                            try {
+                                              await CountryPaymentDirectory
+                                                  .refreshCurrentUserCountry();
+                                            } catch (_) {
+                                              // The next authenticated app refresh will retry.
                                             }
 
                                             if (!context.mounted) {

@@ -139,16 +139,15 @@ class _MinerWidgetState extends State<MinerWidget> {
                             if (columnUserRow == null) {
                               return ProfilePageFeedback(
                                 title: isFrench
-                                    ? 'Profil introuvable'
-                                    : 'Profile not found',
+                                    ? 'Données du compte indisponibles'
+                                    : 'Account data unavailable',
                                 message: isFrench
-                                    ? 'Ce compte n’a pas encore de profil CoreMine. L’inscription n’a peut-être pas été finalisée.'
-                                    : 'This account does not have a CoreMine profile yet. Registration may not have finished.',
-                                actionLabel: isFrench
-                                    ? 'Retour à l’accueil'
-                                    : 'Back to home',
-                                onAction: () =>
-                                    context.goNamed(HomeWidget.routeName),
+                                    ? 'Les informations du compte ne sont pas disponibles pour le moment.'
+                                    : 'Account information is not available right now.',
+                                actionLabel: isFrench ? 'Réessayer' : 'Retry',
+                                onAction: () => safeSetState(
+                                  () => _model.requestCompleter1 = null,
+                                ),
                               );
                             }
 
