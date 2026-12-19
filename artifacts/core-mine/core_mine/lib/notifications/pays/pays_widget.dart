@@ -1,4 +1,5 @@
 import '/backend/supabase/supabase.dart';
+import '/custom_code/country_payment_directory.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
@@ -335,6 +336,8 @@ class _PaysWidgetState extends State<PaysWidget> {
                                         onTap: () async {
                                           FFAppState().pays =
                                               listViewPaysRow.indicatif!;
+                                          FFAppState().paysNom =
+                                              listViewPaysRow.nom ?? '';
                                           _model.updatePage(() {});
                                           Navigator.pop(context);
                                         },
@@ -379,7 +382,10 @@ class _PaysWidgetState extends State<PaysWidget> {
                                               children: [
                                                 Text(
                                                   valueOrDefault<String>(
-                                                    listViewPaysRow.indicatif,
+                                                    CountryPaymentDirectory
+                                                        .displayCallingCode(
+                                                      listViewPaysRow.indicatif,
+                                                    ),
                                                     '',
                                                   ),
                                                   style: FlutterFlowTheme.of(

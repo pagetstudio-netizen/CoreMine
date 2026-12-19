@@ -12,6 +12,7 @@ import '/backend/supabase/supabase.dart';
 import 'recharge_model.dart';
 import 'deposit_method_links.dart';
 import 'mobile_deposit_request.dart';
+import '/custom_code/platform_financial_settings.dart';
 export 'recharge_model.dart';
 
 class RechargeWidget extends StatefulWidget {
@@ -30,6 +31,7 @@ class _RechargeWidgetState extends State<RechargeWidget> {
   final scaffoldKey = GlobalKey<ScaffoldState>();
   final _depositRequest = MobileDepositRequest();
   bool _submittingDeposit = false;
+  int? _minimumDepositAmount;
 
   @override
   void initState() {
@@ -44,6 +46,19 @@ class _RechargeWidgetState extends State<RechargeWidget> {
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {
           _model.textController?.text = '16500';
         }));
+    _loadMinimumDeposit();
+  }
+
+  Future<int?> _loadMinimumDeposit() async {
+    try {
+      final settings = await PlatformFinancialSettings.load();
+      final minimum =
+          PlatformFinancialSettings.integer(settings, 'min_deposit_amount');
+      if (mounted) setState(() => _minimumDepositAmount = minimum);
+      return minimum;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -56,9 +71,14 @@ class _RechargeWidgetState extends State<RechargeWidget> {
   Future<void> _selectMobileOperator(
     Map<String, dynamic> operator,
   ) async {
+    final minimum = await _loadMinimumDeposit();
+    if (minimum == null) {
+      _showDepositMessage('Impossible de charger le minimum de dépôt.');
+      return;
+    }
     final amount = int.tryParse(_model.textController?.text.trim() ?? '');
-    if (amount == null || amount < 3000) {
-      _showDepositMessage('Le montant minimum de recharge est de 3000.');
+    if (amount == null || amount < minimum) {
+      _showDepositMessage('Le montant minimum de dépôt est de $minimum FCFA.');
       return;
     }
     final number =
@@ -134,9 +154,15 @@ class _RechargeWidgetState extends State<RechargeWidget> {
         );
       }
     } catch (error) {
-      final message = error.toString().contains('unsupported_recharge_network')
+      final errorText = error.toString();
+      final currentMinimum = errorText.contains('minimum_recharge_not_met')
+          ? await _loadMinimumDeposit()
+          : null;
+      final message = errorText.contains('unsupported_recharge_network')
           ? 'Cet opérateur n’est plus disponible dans votre pays.'
-          : 'Impossible d’envoyer la demande de recharge. Réessaie.';
+          : currentMinimum != null
+              ? 'Le montant minimum de dépôt est de $currentMinimum FCFA.'
+              : 'Impossible d’envoyer la demande de recharge. Réessaie.';
       _showDepositMessage(message);
     } finally {
       if (mounted) setState(() => _submittingDeposit = false);
@@ -158,10 +184,15 @@ class _RechargeWidgetState extends State<RechargeWidget> {
     );
   }
 
-  void _openUsdtDeposit() {
+  Future<void> _openUsdtDeposit() async {
+    final minimum = await _loadMinimumDeposit();
+    if (minimum == null) {
+      _showDepositMessage('Impossible de charger le minimum de dépôt.');
+      return;
+    }
     final amount = int.tryParse(_model.textController?.text.trim() ?? '');
-    if (amount == null || amount < 3000) {
-      _showDepositMessage('Le montant minimum de recharge est de 3000.');
+    if (amount == null || amount < minimum) {
+      _showDepositMessage('Le montant minimum de dépôt est de $minimum FCFA.');
       return;
     }
     context.pushNamed(
@@ -979,10 +1010,7 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                               padding: EdgeInsetsDirectional
                                                   .fromSTEB(5.0, 0.0, 0.0, 0.0),
                                               child: Text(
-                                                FFLocalizations.of(context)
-                                                    .getText(
-                                                  'ot6teuiz' /* FCFA 3000 */,
-                                                ),
+                                                'FCFA ${_minimumDepositAmount ?? '…'}',
                                                 style: FlutterFlowTheme.of(
                                                         context)
                                                     .bodyMedium

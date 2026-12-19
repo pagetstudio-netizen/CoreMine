@@ -609,7 +609,7 @@ class _EquipeWidgetState extends State<EquipeWidget> {
                                                                     FFLocalizations.of(
                                                                             context)
                                                                         .getText(
-                                                                      'crtv1ba2' /* Commission en attente: */,
+                                                                      'crtv1ba2' /* Bonus disponible */,
                                                                     ),
                                                                     style: FlutterFlowTheme.of(
                                                                             context)
@@ -754,57 +754,29 @@ class _EquipeWidgetState extends State<EquipeWidget> {
                                                                   Colors
                                                                       .transparent,
                                                               onTap: () async {
-                                                                if (columnUserRow!
-                                                                        .ttParrainage! >=
-                                                                    40) {
-                                                                  ScaffoldMessenger.of(
-                                                                          context)
-                                                                      .showSnackBar(
-                                                                    SnackBar(
-                                                                      content:
-                                                                          Text(
-                                                                        'Veillez contacter votre receptioniste',
-                                                                        style:
-                                                                            TextStyle(
-                                                                          color:
-                                                                              FlutterFlowTheme.of(context).secondaryBackground,
-                                                                        ),
-                                                                        textAlign:
-                                                                            TextAlign.center,
-                                                                      ),
-                                                                      duration: Duration(
-                                                                          milliseconds:
-                                                                              4000),
-                                                                      backgroundColor:
-                                                                          FlutterFlowTheme.of(context)
-                                                                              .success,
+                                                                final message =
+                                                                    FFLocalizations.of(
+                                                                                context)
+                                                                            .languageCode ==
+                                                                        'fr'
+                                                                    ? 'Les commissions sont créditées automatiquement après le premier achat d’un filleul.'
+                                                                    : 'Referral commissions are credited automatically after a referral’s first product purchase.';
+                                                                ScaffoldMessenger.of(
+                                                                        context)
+                                                                    .showSnackBar(
+                                                                  SnackBar(
+                                                                    content: Text(
+                                                                      message,
+                                                                      textAlign:
+                                                                          TextAlign
+                                                                              .center,
                                                                     ),
-                                                                  );
-                                                                } else {
-                                                                  ScaffoldMessenger.of(
-                                                                          context)
-                                                                      .showSnackBar(
-                                                                    SnackBar(
-                                                                      content:
-                                                                          Text(
-                                                                        'Pas assez d\'invitation pour retirer',
-                                                                        style:
-                                                                            TextStyle(
-                                                                          color:
-                                                                              FlutterFlowTheme.of(context).secondaryBackground,
-                                                                        ),
-                                                                        textAlign:
-                                                                            TextAlign.center,
-                                                                      ),
-                                                                      duration: Duration(
-                                                                          milliseconds:
-                                                                              4000),
-                                                                      backgroundColor:
-                                                                          Color(
-                                                                              0xFF962424),
+                                                                    duration:
+                                                                        const Duration(
+                                                                      seconds: 4,
                                                                     ),
-                                                                  );
-                                                                }
+                                                                  ),
+                                                                );
                                                               },
                                                               child: Row(
                                                                 mainAxisSize:

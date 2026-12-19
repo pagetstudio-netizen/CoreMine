@@ -61,6 +61,12 @@ class _RegisterWidgetState extends State<RegisterWidget> {
     _model.verifTextController ??= TextEditingController();
     _model.verifFocusNode ??= FocusNode();
 
+    CountryPaymentDirectory.ensureDefaultCountrySelected().then((_) {
+      if (mounted) safeSetState(() {});
+    }).catchError((_) {
+      if (mounted) safeSetState(() {});
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
   }
 
@@ -211,9 +217,8 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                                         MainAxisAlignment
                                                             .center,
                                                     children: [
-                                                      FaIcon(
-                                                        FontAwesomeIcons
-                                                            .whatsapp,
+                                                      Icon(
+                                                        Icons.phone_rounded,
                                                         color:
                                                             FlutterFlowTheme.of(
                                                                     context)
@@ -230,7 +235,15 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                                                       0.0,
                                                                       0.0),
                                                           child: Text(
-                                                            FFAppState().pays,
+                                                            FFAppState()
+                                                                    .paysNom
+                                                                    .isNotEmpty
+                                                                ? '${FFAppState().paysNom} (${CountryPaymentDirectory.displayCallingCode(FFAppState().pays)})'
+                                                                : FFLocalizations.of(
+                                                                        context)
+                                                                    .getText(
+                                                                      'odru2z79' /* Sélectionner le pays */,
+                                                                    ),
                                                             style: FlutterFlowTheme
                                                                     .of(context)
                                                                 .bodyMedium
@@ -320,7 +333,7 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                                           FFLocalizations.of(
                                                                   context)
                                                               .getText(
-                                                        'dt7fay7o' /* Entrer votre numéro whatsapp */,
+                                                        'dt7fay7o' /* Entrez votre numéro local sans indicatif */,
                                                       ),
                                                       hintStyle:
                                                           FlutterFlowTheme.of(
@@ -453,6 +466,35 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                     ],
                                   ),
                                 ),
+                                if (CountryPaymentDirectory.callingCodeDigits(
+                                  FFAppState().pays,
+                                ).isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional
+                                        .fromSTEB(4.0, 5.0, 4.0, 0.0),
+                                    child: Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: Text(
+                                        FFLocalizations.of(context)
+                                            .getVariableText(
+                                          frText:
+                                              'Saisissez uniquement votre numéro local ; l’indicatif est déjà sélectionné.',
+                                          enText:
+                                              'Enter only your local number; the country code is already selected.',
+                                        ),
+                                        softWrap: true,
+                                        style: FlutterFlowTheme.of(context)
+                                            .bodyMedium
+                                            .copyWith(
+                                              color:
+                                                  FlutterFlowTheme.of(context)
+                                                      .secondaryText,
+                                              fontSize: 12.0,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
                                 Padding(
                                   padding: EdgeInsetsDirectional.fromSTEB(
                                       0.0, 20.0, 0.0, 0.0),
@@ -1294,14 +1336,30 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                                         .languageCode ==
                                                     'fr';
 
+                                            if (CountryPaymentDirectory
+                                                    .callingCodeDigits(
+                                                  FFAppState().pays,
+                                                )
+                                                .isEmpty) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(isFrench
+                                                      ? 'Sélectionnez un pays disponible.'
+                                                      : 'Select an available country.'),
+                                                ),
+                                              );
+                                              return;
+                                            }
+
                                             if (phoneDigits.length < 6 ||
                                                 phoneDigits.length > 15) {
                                               ScaffoldMessenger.of(context)
                                                   .showSnackBar(
                                                 SnackBar(
                                                   content: Text(isFrench
-                                                      ? 'Entrez un numéro WhatsApp valide.'
-                                                      : 'Enter a valid WhatsApp number.'),
+                                                      ? 'Entrez un numéro de téléphone valide.'
+                                                      : 'Enter a valid phone number.'),
                                                 ),
                                               );
                                               return;

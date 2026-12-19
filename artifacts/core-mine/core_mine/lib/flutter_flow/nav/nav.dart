@@ -258,11 +258,6 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => EquipeWidget(),
         ),
         FFRoute(
-          name: BonusWidget.routeName,
-          path: BonusWidget.routePath,
-          builder: (context, params) => BonusWidget(),
-        ),
-        FFRoute(
           name: BonusJourWidget.routeName,
           path: BonusJourWidget.routePath,
           builder: (context, params) => BonusJourWidget(),
@@ -271,11 +266,6 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: SettingsWidget.routeName,
           path: SettingsWidget.routePath,
           builder: (context, params) => SettingsWidget(),
-        ),
-        FFRoute(
-          name: LotteriePageWidget.routeName,
-          path: LotteriePageWidget.routePath,
-          builder: (context, params) => LotteriePageWidget(),
         ),
         FFRoute(
           name: GainsCmWidget.routeName,
@@ -491,7 +481,9 @@ class FFRoute {
             ActifsWidget.routeName,
           }.contains(state.name)) {
             return NoTransitionPage(
-              key: state.pageKey, name: state.name, child: child,
+              key: state.pageKey,
+              name: state.name,
+              child: child,
             );
           }
           return transitionInfo.hasTransition

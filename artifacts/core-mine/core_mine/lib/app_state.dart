@@ -29,6 +29,12 @@ class FFAppState extends ChangeNotifier {
     _pays = value;
   }
 
+  String _paysNom = '';
+  String get paysNom => _paysNom;
+  set paysNom(String value) {
+    _paysNom = value;
+  }
+
   bool _toggle = false;
   bool get toggle => _toggle;
   set toggle(bool value) {

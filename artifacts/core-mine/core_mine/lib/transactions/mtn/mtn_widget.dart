@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'mtn_model.dart';
 import '../recharge/mobile_deposit_request.dart';
 import '/custom_code/country_runtime.dart';
+import '/custom_code/platform_financial_settings.dart';
 export 'mtn_model.dart';
 
 class MtnWidget extends StatefulWidget {
@@ -79,10 +80,20 @@ class _MtnWidgetState extends State<MtnWidget> {
         TextEditingController(text: widget!.montant?.toString());
     _model.textFieldFocusNode ??= FocusNode();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      late final int minimum;
+      try {
+        final settings = await PlatformFinancialSettings.load();
+        minimum =
+            PlatformFinancialSettings.integer(settings, 'min_deposit_amount');
+      } catch (_) {
+        if (mounted) context.goNamed(RechargeWidget.routeName);
+        return;
+      }
       if (!mounted) return;
       if (!isValidDepositNumber(widget.numeroDepot ?? '') ||
-          (widget.montant ?? 0) < 3000) {
+          (widget.montant ?? 0) < minimum) {
         context.goNamed(RechargeWidget.routeName);
         return;
       }

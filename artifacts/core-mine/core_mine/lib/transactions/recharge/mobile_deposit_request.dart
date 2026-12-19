@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '/custom_code/platform_financial_settings.dart';
 
 String normalizeDepositNumber(String value) =>
     value.trim().replaceAll(RegExp(r'[\s().-]'), '');
@@ -24,9 +25,11 @@ class MobileDepositRequest {
     required Future<dynamic> Function(Map<String, dynamic>) send,
   }) async {
     if (_sending) return false;
-    if (amount == null || amount < 3000) {
-      throw const FormatException(
-          'Le montant minimum de recharge est de 3000.');
+    final settings = await PlatformFinancialSettings.load();
+    final minimum =
+        PlatformFinancialSettings.integer(settings, 'min_deposit_amount');
+    if (amount == null || amount < minimum) {
+      throw FormatException('Le montant minimum de dépôt est de $minimum FCFA.');
     }
     if (!isValidDepositNumber(number)) {
       throw const FormatException('Saisis un numéro de dépôt valide.');

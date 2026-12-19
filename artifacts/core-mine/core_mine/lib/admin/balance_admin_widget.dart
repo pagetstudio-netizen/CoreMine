@@ -12,6 +12,7 @@ import 'admin_support_chat_tab.dart';
 import 'admin_users_tab.dart';
 import 'admin_bonus_codes_tab.dart';
 import 'admin_country_settings_tab.dart';
+import 'admin_financial_settings_tab.dart';
 
 class BalanceAdminWidget extends StatefulWidget {
   const BalanceAdminWidget({super.key});
@@ -359,7 +360,7 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
   Widget _adminPanel() => Theme(
         data: adminTheme(Theme.of(context)),
         child: DefaultTabController(
-          length: 7,
+          length: 8,
           child: Builder(
             builder: (panelContext) {
               final controller = DefaultTabController.of(panelContext);
@@ -463,6 +464,10 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                                   icon: Icon(Icons.public_outlined),
                                   text: 'Pays & opérateurs',
                                 ),
+                                Tab(
+                                  icon: Icon(Icons.tune_outlined),
+                                  text: 'Réglages',
+                                ),
                               ],
                             ),
                           ),
@@ -477,6 +482,7 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                     const AdminSupportChatTab(),
                     const AdminBonusCodesTab(),
                     const AdminCountrySettingsTab(),
+                    const AdminFinancialSettingsTab(),
                   ],
                 ),
                 bottomNavigationBar: compact
@@ -485,6 +491,8 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                         builder: (context, _) => NavigationBar(
                           selectedIndex: controller.index,
                           onDestinationSelected: controller.animateTo,
+                          labelBehavior:
+                              NavigationDestinationLabelBehavior.onlyShowSelected,
                           destinations: const [
                             NavigationDestination(
                               icon: Icon(Icons.dashboard_outlined),
@@ -517,6 +525,11 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                               icon: Icon(Icons.public_outlined),
                               selectedIcon: Icon(Icons.public),
                               label: 'Pays',
+                            ),
+                            NavigationDestination(
+                              icon: Icon(Icons.tune_outlined),
+                              selectedIcon: Icon(Icons.tune),
+                              label: 'Réglages',
                             ),
                           ],
                         ),

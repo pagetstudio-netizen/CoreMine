@@ -1076,7 +1076,7 @@ class _ActifsWidgetState extends State<ActifsWidget> {
                                                   Colors.transparent,
                                               onTap: () async {
                                                 context.pushNamed(
-                                                    P2pWidget.routeName);
+                                                    RetraitWidget.routeName);
                                               },
                                               child: Column(
                                                 mainAxisSize: MainAxisSize.max,
@@ -1103,26 +1103,23 @@ class _ActifsWidgetState extends State<ActifsWidget> {
                                                           MainAxisAlignment
                                                               .center,
                                                       children: [
-                                                        ClipRRect(
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(
-                                                                      0.0),
-                                                          child: Image.asset(
-                                                            'assets/images/home_p2.png',
-                                                            width: 20.0,
-                                                            height: 20.0,
-                                                            fit: BoxFit.contain,
-                                                          ),
+                                                        Icon(
+                                                          Icons
+                                                              .credit_card_outlined,
+                                                          size: 20.0,
+                                                          color: FlutterFlowTheme
+                                                                  .of(context)
+                                                              .secondaryBackground,
                                                         ),
                                                       ],
                                                     ),
                                                   ),
                                                   Text(
                                                     FFLocalizations.of(context)
-                                                        .getText(
-                                                      'axvc2wpo' /* Gagner des pièces */,
-                                                    ),
+                                                                .languageCode ==
+                                                            'fr'
+                                                        ? 'Carte bancaire'
+                                                        : 'Withdrawal card',
                                                     textAlign: TextAlign.center,
                                                     style: FlutterFlowTheme.of(
                                                             context)
@@ -1273,21 +1270,30 @@ class _ActifsWidgetState extends State<ActifsWidget> {
                                             context.pushNamed(
                                                 GainsCmWidget.routeName);
                                           } else {
+                                            final isFrench =
+                                                FFLocalizations.of(context)
+                                                        .languageCode ==
+                                                    'fr';
                                             ScaffoldMessenger.of(context)
                                                 .showSnackBar(
                                               SnackBar(
                                                 content: Text(
-                                                  'Non promu',
-                                                  style: GoogleFonts.roboto(
-                                                    color: Color(0x00000000),
+                                                  isFrench
+                                                      ? 'Vous n’êtes pas encore promu au niveau CM.'
+                                                      : 'You have not been promoted to a CM level yet.',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
                                                     fontSize: 14.0,
+                                                    fontWeight: FontWeight.w600,
                                                   ),
                                                   textAlign: TextAlign.center,
                                                 ),
-                                                duration: Duration(
+                                                behavior:
+                                                    SnackBarBehavior.floating,
+                                                duration: const Duration(
                                                     milliseconds: 4000),
                                                 backgroundColor:
-                                                    Color(0xFFDB1A25),
+                                                    const Color(0xFFDB1A25),
                                               ),
                                             );
                                           }

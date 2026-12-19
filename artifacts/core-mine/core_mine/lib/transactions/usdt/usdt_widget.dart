@@ -15,6 +15,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'usdt_model.dart';
+import '/custom_code/platform_financial_settings.dart';
 export 'usdt_model.dart';
 
 class UsdtWidget extends StatefulWidget {
@@ -1088,12 +1089,21 @@ class _UsdtWidgetState extends State<UsdtWidget> {
                                     child: FFButtonWidget(
                                       onPressed: () async {
                                         final amount = widget.montant;
-                                        if (amount == null || amount < 3000) {
+                                        final settings =
+                                            await PlatformFinancialSettings
+                                                .load();
+                                        final minimum =
+                                            PlatformFinancialSettings.integer(
+                                          settings,
+                                          'min_deposit_amount',
+                                        );
+                                        if (amount == null ||
+                                            amount < minimum) {
                                           ScaffoldMessenger.of(context)
                                               .showSnackBar(
                                             SnackBar(
                                               content: Text(
-                                                'Le montant minimum de recharge est de 3000.',
+                                                'Le montant minimum de dépôt est de $minimum FCFA.',
                                               ),
                                             ),
                                           );

@@ -1,0 +1,2 @@
+- [Compte de retrait](withdrawal-account.md) — chaque utilisateur garde un seul compte Mobile Money modifiable, choisi parmi les opérateurs de son pays d’inscription.
+- [Commissions de parrainage](referral-commissions.md) — créditer automatiquement une seule commission après dépôt validé et premier achat du filleul.

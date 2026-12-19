@@ -12,6 +12,7 @@ import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'communaute_model.dart';
+import '/custom_code/platform_financial_settings.dart';
 export 'communaute_model.dart';
 
 class CommunauteWidget extends StatefulWidget {
@@ -27,6 +28,7 @@ class CommunauteWidget extends StatefulWidget {
 class _CommunauteWidgetState extends State<CommunauteWidget>
     with TickerProviderStateMixin {
   late CommunauteModel _model;
+  Map<String, dynamic>? _financialSettings;
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -41,7 +43,55 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
       initialIndex: 0,
     )..addListener(() => safeSetState(() {}));
 
+    _loadFinancialSettings();
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
+  }
+
+  Future<void> _loadFinancialSettings() async {
+    try {
+      final settings = await PlatformFinancialSettings.load();
+      if (mounted) setState(() => _financialSettings = settings);
+    } catch (_) {
+      // Keep the content generic if the public settings endpoint is unavailable.
+    }
+  }
+
+  String _referralRatesText() {
+    final settings = _financialSettings;
+    if (settings == null) return 'Taux de commission';
+    final level1 = PlatformFinancialSettings.integer(
+      settings,
+      'referral_level_1_percent',
+    );
+    final level2 = PlatformFinancialSettings.integer(
+      settings,
+      'referral_level_2_percent',
+    );
+    final level3 = PlatformFinancialSettings.integer(
+      settings,
+      'referral_level_3_percent',
+    );
+    return 'N1 : $level1 %  •  N2 : $level2 %  •  N3 : $level3 %';
+  }
+
+  String _levelOneCommissionText() {
+    final level1 = _financialSettings == null
+        ? null
+        : PlatformFinancialSettings.integer(
+            _financialSettings!,
+            'referral_level_1_percent',
+          );
+    if (level1 == null) return 'Taux de niveau 1';
+    return FFLocalizations.of(context).languageCode == 'fr'
+        ? 'Le premier achat après dépôt validé génère une commission de $level1 % au niveau 1.'
+        : 'The first purchase after an approved deposit earns a $level1% level 1 commission.';
+  }
+
+  String _referralCommissionSummary() {
+    final french = FFLocalizations.of(context).languageCode == 'fr';
+    return french
+        ? 'Après dépôt validé, seule la première commande du filleul déclenche une commission automatique. Les achats suivants ne sont pas concernés. ${_referralRatesText()}'
+        : 'After an approved deposit, only the referral’s first product purchase triggers an automatic commission. Later purchases do not qualify. ${_referralRatesText()}';
   }
 
   @override
@@ -3086,11 +3136,7 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                     children: [
                                                       Expanded(
                                                         child: Text(
-                                                          FFLocalizations.of(
-                                                                  context)
-                                                              .getText(
-                                                            'cjam1wv0' /* En plus de profiter des revenu... */,
-                                                          ),
+                                                            _referralCommissionSummary(),
                                                           style: FlutterFlowTheme
                                                                   .of(context)
                                                               .bodyMedium
@@ -3217,9 +3263,7 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                               TextSpan(
                                                                             children: [
                                                                               TextSpan(
-                                                                                text: FFLocalizations.of(context).getText(
-                                                                                  'axvdftqf' /*  En recommandant avec succès d... */,
-                                                                                ),
+                                                                                text: _levelOneCommissionText(),
                                                                                 style: FlutterFlowTheme.of(context).bodyMedium.override(
                                                                                       font: GoogleFonts.inter(
                                                                                         fontWeight: FlutterFlowTheme.of(context).bodyMedium.fontWeight,
@@ -4059,11 +4103,7 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                       children: [
                                                         Expanded(
                                                           child: Text(
-                                                            FFLocalizations.of(
-                                                                    context)
-                                                                .getText(
-                                                              'gjp87gt9' /* En plus de profiter des revenu... */,
-                                                            ),
+                                                            _referralCommissionSummary(),
                                                             style: FlutterFlowTheme
                                                                     .of(context)
                                                                 .bodyMedium
@@ -4180,12 +4220,10 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                             textScaler:
                                                                                 MediaQuery.of(context).textScaler,
                                                                             text:
-                                                                                TextSpan(
-                                                                              children: [
-                                                                                TextSpan(
-                                                                                  text: FFLocalizations.of(context).getText(
-                                                                                    '5aarsqq9' /* En recommandant avec succès de... */,
-                                                                                  ),
+                                                                    TextSpan(
+                                                                      children: [
+                                                                        TextSpan(
+                                                                          text: _levelOneCommissionText(),
                                                                                   style: FlutterFlowTheme.of(context).bodyMedium.override(
                                                                                         font: GoogleFonts.inter(
                                                                                           fontWeight: FlutterFlowTheme.of(context).bodyMedium.fontWeight,
@@ -4586,9 +4624,7 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                                       ),
                                                                                 ),
                                                                                 TextSpan(
-                                                                                  text: FFLocalizations.of(context).getText(
-                                                                                    'qaz7qh6v' /* Lv1=20% */,
-                                                                                  ),
+                                                                                  text: _referralRatesText(),
                                                                                   style: TextStyle(
                                                                                     color: FlutterFlowTheme.of(context).warning,
                                                                                     fontWeight: FontWeight.w500,
@@ -4793,9 +4829,7 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                                                 style: TextStyle(),
                                                                                               ),
                                                                                               TextSpan(
-                                                                                                text: FFLocalizations.of(context).getText(
-                                                                                                  '8sww3a52' /* 3000.00 FCFA */,
-                                                                                                ),
+                                                                                                text: _referralRatesText(),
                                                                                                 style: TextStyle(
                                                                                                   color: FlutterFlowTheme.of(context).success,
                                                                                                 ),

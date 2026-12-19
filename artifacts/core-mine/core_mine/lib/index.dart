@@ -21,5 +21,4 @@ export '/autres/equipe/equipe_widget.dart' show EquipeWidget;
 export '/autres/bonus/bonus_widget.dart' show BonusWidget;
 export '/autres/bonus_jour/bonus_jour_widget.dart' show BonusJourWidget;
 export '/autres/settings/settings_widget.dart' show SettingsWidget;
-export '/lotterie_page/lotterie_page_widget.dart' show LotteriePageWidget;
 export '/autres/gains_cm/gains_cm_widget.dart' show GainsCmWidget;

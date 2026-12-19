@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { DEFAULT_PLATFORM_SETTINGS } from "../platform-settings-defaults";
 import { authAccounts } from "./users";
 
 export const bankcard = pgTable("bankcard", {
@@ -93,6 +94,52 @@ export const retrait = pgTable(
 export const withdrawalSettings = pgTable("withdrawal_settings", {
   id: boolean("id").primaryKey().default(true),
   enabled: boolean("enabled").default(true).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedBy: uuid("updated_by").references(() => authAccounts.id, {
+    onDelete: "set null",
+  }),
+});
+
+export const platformSettings = pgTable("platform_settings", {
+  id: boolean("id").primaryKey().default(true),
+  minDepositAmount: integer("min_deposit_amount")
+    .default(DEFAULT_PLATFORM_SETTINGS.min_deposit_amount)
+    .notNull(),
+  minWithdrawalAmount: integer("min_withdrawal_amount")
+    .default(DEFAULT_PLATFORM_SETTINGS.min_withdrawal_amount)
+    .notNull(),
+  withdrawalFeePercent: smallint("withdrawal_fee_percent")
+    .default(DEFAULT_PLATFORM_SETTINGS.withdrawal_fee_percent)
+    .notNull(),
+  referralLevel1Percent: smallint("referral_level_1_percent")
+    .default(DEFAULT_PLATFORM_SETTINGS.referral_level_1_percent)
+    .notNull(),
+  referralLevel2Percent: smallint("referral_level_2_percent")
+    .default(DEFAULT_PLATFORM_SETTINGS.referral_level_2_percent)
+    .notNull(),
+  referralLevel3Percent: smallint("referral_level_3_percent")
+    .default(DEFAULT_PLATFORM_SETTINGS.referral_level_3_percent)
+    .notNull(),
+  maxWithdrawalsPerDay: smallint("max_withdrawals_per_day")
+    .default(DEFAULT_PLATFORM_SETTINGS.max_withdrawals_per_day)
+    .notNull(),
+  withdrawalDaysMask: smallint("withdrawal_days_mask")
+    .default(DEFAULT_PLATFORM_SETTINGS.withdrawal_days_mask)
+    .notNull(),
+  withdrawalStartTime: text("withdrawal_start_time")
+    .default(DEFAULT_PLATFORM_SETTINGS.withdrawal_start_time)
+    .notNull(),
+  withdrawalEndTime: text("withdrawal_end_time")
+    .default(DEFAULT_PLATFORM_SETTINGS.withdrawal_end_time)
+    .notNull(),
+  withdrawalTimezone: text("withdrawal_timezone")
+    .default(DEFAULT_PLATFORM_SETTINGS.withdrawal_timezone)
+    .notNull(),
+  withdrawalProcessingHours: smallint("withdrawal_processing_hours")
+    .default(DEFAULT_PLATFORM_SETTINGS.withdrawal_processing_hours)
+    .notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

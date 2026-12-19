@@ -9,24 +9,26 @@ class WithdrawalAccountCard extends StatelessWidget {
     required this.holderName,
     required this.accountNumber,
     required this.method,
-    required this.onContactSupport,
+    required this.onEdit,
   });
 
   final String holderName;
   final String accountNumber;
   final String method;
-  final VoidCallback onContactSupport;
+  final VoidCallback onEdit;
 
   static const _ink = Color(0xFF171715);
   static const _gold = Color(0xFFD8B66A);
   static const _mutedGold = Color(0xFFB79A5A);
   static const _paper = Color(0xFFF6F0E2);
 
-  String get _methodAsset {
+  String? get _methodAsset {
     final normalized = method.toLowerCase();
-    return normalized.contains('mtn')
-        ? 'assets/images/deposit_mtn.png'
-        : 'assets/images/deposit_orange.png';
+    if (normalized.contains('mtn')) return 'assets/images/deposit_mtn.png';
+    if (normalized.contains('orange')) {
+      return 'assets/images/deposit_orange.png';
+    }
+    return null;
   }
 
   String get _breakableAccountNumber {
@@ -194,9 +196,7 @@ class WithdrawalAccountCard extends StatelessWidget {
                                   height: 1.35,
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 0.35,
-                                  fontFeatures: [
-                                    FontFeature.tabularFigures()
-                                  ],
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ),
@@ -213,13 +213,23 @@ class WithdrawalAccountCard extends StatelessWidget {
                             color: Colors.white,
                             child: Padding(
                               padding: const EdgeInsets.all(3),
-                              child: Image.asset(
-                                _methodAsset,
-                                width: 30,
-                                height: 30,
-                                fit: BoxFit.contain,
-                                semanticLabel: method,
-                              ),
+                              child: _methodAsset == null
+                                  ? const SizedBox(
+                                      width: 30,
+                                      height: 30,
+                                      child: Icon(
+                                        Icons.phone_android,
+                                        color: _ink,
+                                        size: 23,
+                                      ),
+                                    )
+                                  : Image.asset(
+                                      _methodAsset!,
+                                      width: 30,
+                                      height: 30,
+                                      fit: BoxFit.contain,
+                                      semanticLabel: method,
+                                    ),
                             ),
                           ),
                         ),
@@ -244,7 +254,7 @@ class WithdrawalAccountCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'Pour modifier ou supprimer ce compte, contacte le service client.',
+                      'Un seul compte de retrait est autorisé. Vous pouvez le modifier à tout moment.',
                       softWrap: true,
                       style: TextStyle(
                         color: Color(0xFFD0C9BA),
@@ -256,7 +266,7 @@ class WithdrawalAccountCard extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
-                        onPressed: onContactSupport,
+                        onPressed: onEdit,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: _gold,
                           side: BorderSide(
@@ -270,9 +280,9 @@ class WithdrawalAccountCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        icon: const Icon(Icons.support_agent, size: 19),
+                        icon: const Icon(Icons.edit_outlined, size: 19),
                         label: const Text(
-                          'Contacter le service client',
+                          'Modifier le compte',
                           textAlign: TextAlign.center,
                           softWrap: true,
                           style: TextStyle(fontWeight: FontWeight.w600),

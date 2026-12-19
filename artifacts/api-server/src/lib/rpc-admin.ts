@@ -14,6 +14,7 @@ import {
   verifyAdminCode,
 } from "./rpc-utils";
 import { hashPassword, verifyPassword } from "./security";
+import { getPlatformSettings } from "./platform-settings";
 
 type Args = Record<string, unknown>;
 type RpcHandler = (
@@ -33,6 +34,37 @@ function validHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function integerBetween(
+  args: Args,
+  key: string,
+  minimum: number,
+  maximum: number,
+): number {
+  const value = numberArg(args, key);
+  if (
+    value === null ||
+    !Number.isInteger(value) ||
+    value < minimum ||
+    value > maximum
+  ) {
+    throw new RpcError(`invalid_${key}`, 400, "22023");
+  }
+  return value;
+}
+
+function validTime(value: string): boolean {
+  return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+function validTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return value.length <= 80;
   } catch {
     return false;
   }
@@ -352,6 +384,131 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         enabled,
       });
       return true;
+    }),
+  admin_update_platform_financial_settings: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const minDeposit = integerBetween(args, "p_min_deposit_amount", 1, 1_000_000_000);
+      const minWithdrawal = integerBetween(
+        args,
+        "p_min_withdrawal_amount",
+        1,
+        1_000_000_000,
+      );
+      const withdrawalFee = integerBetween(
+        args,
+        "p_withdrawal_fee_percent",
+        0,
+        100,
+      );
+      const referralLevel1 = integerBetween(
+        args,
+        "p_referral_level_1_percent",
+        0,
+        100,
+      );
+      const referralLevel2 = integerBetween(
+        args,
+        "p_referral_level_2_percent",
+        0,
+        100,
+      );
+      const referralLevel3 = integerBetween(
+        args,
+        "p_referral_level_3_percent",
+        0,
+        100,
+      );
+      const maxWithdrawals = integerBetween(
+        args,
+        "p_max_withdrawals_per_day",
+        1,
+        100,
+      );
+      const daysMask = integerBetween(args, "p_withdrawal_days_mask", 1, 127);
+      const startTime = stringArg(args, "p_withdrawal_start_time") ?? "";
+      const endTime = stringArg(args, "p_withdrawal_end_time") ?? "";
+      const timezone = stringArg(args, "p_withdrawal_timezone") ?? "";
+      const processingHours = integerBetween(
+        args,
+        "p_withdrawal_processing_hours",
+        1,
+        720,
+      );
+      if (
+        !validTime(startTime) ||
+        !validTime(endTime) ||
+        startTime >= endTime
+      ) {
+        throw new RpcError("invalid_withdrawal_hours", 400, "22023");
+      }
+      if (!validTimeZone(timezone)) {
+        throw new RpcError("invalid_withdrawal_timezone", 400, "22023");
+      }
+
+      await client.query(
+        `INSERT INTO platform_settings (
+           id, min_deposit_amount, min_withdrawal_amount,
+           withdrawal_fee_percent, referral_level_1_percent,
+           referral_level_2_percent, referral_level_3_percent,
+           max_withdrawals_per_day, withdrawal_days_mask,
+           withdrawal_start_time, withdrawal_end_time, withdrawal_timezone,
+           withdrawal_processing_hours, updated_by, updated_at
+         ) VALUES (
+           true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now()
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           min_deposit_amount = EXCLUDED.min_deposit_amount,
+           min_withdrawal_amount = EXCLUDED.min_withdrawal_amount,
+           withdrawal_fee_percent = EXCLUDED.withdrawal_fee_percent,
+           referral_level_1_percent = EXCLUDED.referral_level_1_percent,
+           referral_level_2_percent = EXCLUDED.referral_level_2_percent,
+           referral_level_3_percent = EXCLUDED.referral_level_3_percent,
+           max_withdrawals_per_day = EXCLUDED.max_withdrawals_per_day,
+           withdrawal_days_mask = EXCLUDED.withdrawal_days_mask,
+           withdrawal_start_time = EXCLUDED.withdrawal_start_time,
+           withdrawal_end_time = EXCLUDED.withdrawal_end_time,
+           withdrawal_timezone = EXCLUDED.withdrawal_timezone,
+           withdrawal_processing_hours = EXCLUDED.withdrawal_processing_hours,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = now()`,
+        [
+          minDeposit,
+          minWithdrawal,
+          withdrawalFee,
+          referralLevel1,
+          referralLevel2,
+          referralLevel3,
+          maxWithdrawals,
+          daysMask,
+          startTime,
+          endTime,
+          timezone,
+          processingHours,
+          actor.id,
+        ],
+      );
+      await recordAdminAction(
+        client,
+        actor.id,
+        null,
+        "platform_financial_settings_changed",
+        {
+          min_deposit_amount: minDeposit,
+          min_withdrawal_amount: minWithdrawal,
+          withdrawal_fee_percent: withdrawalFee,
+          referral_level_1_percent: referralLevel1,
+          referral_level_2_percent: referralLevel2,
+          referral_level_3_percent: referralLevel3,
+          max_withdrawals_per_day: maxWithdrawals,
+          withdrawal_days_mask: daysMask,
+          withdrawal_start_time: startTime,
+          withdrawal_end_time: endTime,
+          withdrawal_timezone: timezone,
+          withdrawal_processing_hours: processingHours,
+        },
+      );
+      return getPlatformSettings(client);
     }),
   admin_search_recharges: async (args, user) =>
     inTransaction(async (client) => {

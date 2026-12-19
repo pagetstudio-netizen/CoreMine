@@ -1,12 +1,14 @@
 import '/auth/supabase_auth/auth_util.dart';
 import '/auth/auth_language_selector.dart';
 import '/backend/supabase/supabase.dart';
+import '/custom_code/country_payment_directory.dart';
 import '/flutter_flow/ff_builtin_enums.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import 'dart:ui';
 import '/index.dart';
+import '/notifications/pays/pays_widget.dart';
 import '/utils/whatsapp_contact.dart';
 import 'package:flutter/material.dart' hide Container, Image;
 import '/flutter_flow/html_asset_image.dart';
@@ -46,7 +48,39 @@ class _LoginWidgetState extends State<LoginWidget> {
       queryFn: (query) => query.order('id', ascending: false),
     );
 
+    CountryPaymentDirectory.ensureDefaultCountrySelected().then((_) {
+      if (mounted) safeSetState(() {});
+    }).catchError((_) {
+      if (mounted) safeSetState(() {});
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
+  }
+
+  String _selectedCountryLabel(BuildContext context) {
+    final countryName = FFAppState().paysNom.trim();
+    final callingCode =
+        CountryPaymentDirectory.displayCallingCode(FFAppState().pays);
+    if (countryName.isEmpty) {
+      return FFLocalizations.of(context).languageCode == 'fr'
+          ? 'Sélectionner un pays'
+          : 'Select a country';
+    }
+    return callingCode.isEmpty ? countryName : '$countryName ($callingCode)';
+  }
+
+  Future<void> _openCountryPicker() async {
+    await showModalBottomSheet<void>(
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      enableDrag: false,
+      context: context,
+      builder: (context) => Padding(
+        padding: MediaQuery.viewInsetsOf(context),
+        child: const SizedBox(height: 400, child: PaysWidget()),
+      ),
+    );
+    if (mounted) safeSetState(() {});
   }
 
   Future<void> _openWhatsAppSupport(String? url) async {
@@ -160,6 +194,62 @@ class _LoginWidgetState extends State<LoginWidget> {
                                       ),
                                     ),
                                     Padding(
+                                      padding:
+                                          const EdgeInsets.only(top: 16.0),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(8),
+                                        onTap: _openCountryPicker,
+                                        child: Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0x14FFFFFF),
+                                            border: Border.all(
+                                              color: const Color(0x52E0E3E7),
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.public,
+                                                color:
+                                                    FlutterFlowTheme.of(context)
+                                                        .secondaryText,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  _selectedCountryLabel(
+                                                    context,
+                                                  ),
+                                                  style:
+                                                      FlutterFlowTheme.of(
+                                                              context)
+                                                          .bodyMedium
+                                                          .copyWith(
+                                                            color: FlutterFlowTheme
+                                                                    .of(context)
+                                                                .secondaryBackground,
+                                                          ),
+                                                ),
+                                              ),
+                                              Icon(
+                                                Icons.arrow_drop_down,
+                                                color:
+                                                    FlutterFlowTheme.of(context)
+                                                        .secondaryBackground,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
                                       padding: EdgeInsetsDirectional.fromSTEB(
                                           0.0, 20.0, 0.0, 0.0),
                                       child: Row(
@@ -167,7 +257,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                                         children: [
                                           Text(
                                             FFLocalizations.of(context).getText(
-                                              'vh75labb' /* Numéro WhatsApp */,
+                                              'vh75labb' /* Numéro de téléphone */,
                                             ),
                                             style: FlutterFlowTheme.of(context)
                                                 .bodyMedium
@@ -254,7 +344,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                                                   hintText: FFLocalizations.of(
                                                           context)
                                                       .getText(
-                                                    'v0tygi9p' /* Entrer votre numéro WhatsApp */,
+                                                    'v0tygi9p' /* Entrez votre numéro local sans indicatif */,
                                                   ),
                                                   hintStyle: FlutterFlowTheme
                                                           .of(context)
@@ -387,6 +477,38 @@ class _LoginWidgetState extends State<LoginWidget> {
                                         ],
                                       ),
                                     ),
+                                    if (CountryPaymentDirectory
+                                            .callingCodeDigits(
+                                          FFAppState().pays,
+                                        )
+                                        .isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsetsDirectional
+                                            .fromSTEB(4.0, 5.0, 4.0, 0.0),
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: Text(
+                                            FFLocalizations.of(context)
+                                                .getVariableText(
+                                              frText:
+                                                  'Saisissez uniquement votre numéro local ; l’indicatif est déjà sélectionné.',
+                                              enText:
+                                                  'Enter only your local number; the country code is already selected.',
+                                            ),
+                                            softWrap: true,
+                                            style: FlutterFlowTheme.of(context)
+                                                .bodyMedium
+                                                .copyWith(
+                                                  color:
+                                                      FlutterFlowTheme.of(
+                                                              context)
+                                                          .secondaryText,
+                                                  fontSize: 12.0,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
                                     Padding(
                                       padding: EdgeInsetsDirectional.fromSTEB(
                                           0.0, 20.0, 0.0, 0.0),
@@ -742,6 +864,26 @@ class _LoginWidgetState extends State<LoginWidget> {
                                           Expanded(
                                             child: FFButtonWidget(
                                               onPressed: () async {
+                                                if (CountryPaymentDirectory
+                                                        .callingCodeDigits(
+                                                      FFAppState().pays,
+                                                    )
+                                                    .isEmpty) {
+                                                  final isFrench =
+                                                      FFLocalizations.of(
+                                                                  context)
+                                                              .languageCode ==
+                                                          'fr';
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(isFrench
+                                                          ? 'Sélectionnez un pays disponible.'
+                                                          : 'Select an available country.'),
+                                                    ),
+                                                  );
+                                                  return;
+                                                }
                                                 GoRouter.of(context)
                                                     .prepareAuthEvent();
 
