@@ -8,7 +8,8 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "bootstrap-admin": "pnpm run build && node ./dist/bootstrap-admin.mjs"
+    "bootstrap-admin": "pnpm run build && node ./dist/bootstrap-admin.mjs",
+    "seed-country-catalog": "pnpm run build && node ./dist/seed-country-catalog.mjs"
   },
   "dependencies": {
     "@workspace/api-zod": "workspace:*",

@@ -27,6 +27,25 @@ async function profileExists(client: QueryRunner, id: string): Promise<boolean> 
   return Boolean(result.rowCount);
 }
 
+async function countrySupportsOperator(
+  client: QueryRunner,
+  userId: string,
+  operator: string,
+): Promise<boolean> {
+  const result = await client.query(
+    `SELECT 1
+     FROM "user" AS profile
+     JOIN pays AS country ON country.indicatif = profile.pays
+     JOIN methode_retrait AS method ON method.pays_id = country.id
+     WHERE profile.id = $1 AND country.disponibilite IS TRUE
+       AND method.diponibilite IS TRUE
+       AND lower(method.reseau) = lower($2)
+     LIMIT 1`,
+    [userId, operator],
+  );
+  return Boolean(result.rowCount);
+}
+
 async function initializeProfile(args: Args, user: AuthenticatedUser | undefined) {
   const actor = requireUser(user);
   const referralCode = stringArg(args, "p_code_parrain", false)?.trim() || null;
@@ -44,6 +63,16 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
 
   return inTransaction(async (client) => {
     if (await profileExists(client, actor.id)) return true;
+    if (!country || country.length > 16) {
+      throw new RpcError("select_an_available_country", 400, "22023");
+    }
+    const availableCountry = await client.query(
+      "SELECT 1 FROM pays WHERE indicatif = $1 AND disponibilite IS TRUE LIMIT 1",
+      [country],
+    );
+    if (!availableCountry.rowCount) {
+      throw new RpcError("country_not_available", 400, "22023");
+    }
     let sponsorId: string | null = null;
     if (referralCode) {
       const sponsor = await client.query<{ id: string; code_parrain: string | null }>(
@@ -138,19 +167,26 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
   if (rechargeAmount < 3000) {
     throw new RpcError("minimum_recharge_is_3000", 400, "22023");
   }
-  if (!["Online", "USDT", "MTN", "Orange"].includes(network ?? "")) {
+  if (!network || network.length > 80) {
     throw new RpcError("unsupported_recharge_network", 400, "22023");
   }
   if (network === "Online" && (!paymentAccount || paymentAccount.length < 6 || paymentAccount.length > 40)) {
     throw new RpcError("valid_payment_account_required", 400, "22023");
   }
-  if (network === "MTN" || network === "Orange") {
+  if (network !== "Online" && network !== "USDT") {
     paymentAccount = paymentAccount?.replace(/[\s().-]/g, "") ?? null;
     if (!paymentAccount || !/^\+?[0-9]{6,15}$/.test(paymentAccount)) {
       throw new RpcError("valid_deposit_number_required", 400, "22023");
     }
   }
   return inTransaction(async (client) => {
+    if (
+      network !== "Online" &&
+      network !== "USDT" &&
+      !(await countrySupportsOperator(client, actor.id, network))
+    ) {
+      throw new RpcError("unsupported_recharge_network", 400, "22023");
+    }
     const existing = await client.query<{
       id: string;
       num: number;
@@ -216,6 +252,9 @@ async function requestWithdrawal(args: Args, user: AuthenticatedUser | undefined
     if (enabled.rows[0]?.enabled === false) {
       throw new RpcError("withdrawals_disabled", 400, "P0001");
     }
+    if (!(await countrySupportsOperator(client, actor.id, method))) {
+      throw new RpcError("unsupported_withdrawal_method", 400, "22023");
+    }
     const existing = await client.query<{
       num: number;
       montant: number;
@@ -269,16 +308,21 @@ async function linkBankcard(args: Args, user: AuthenticatedUser | undefined) {
   if (!number || number.length > 80 || !name || name.length > 120 || !method || method.length > 80) {
     throw new RpcError("invalid_payment_account", 400, "22023");
   }
-  const result = await (await import("@workspace/db")).pool.query(
-    `INSERT INTO bankcard (id, numero, nom_client, methode)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (id) DO UPDATE
-       SET numero = EXCLUDED.numero, nom_client = EXCLUDED.nom_client,
-           methode = EXCLUDED.methode
-     RETURNING id, numero, nom_client, methode, created_at`,
-    [actor.id, number, name, method],
-  );
-  return result.rows[0];
+  return inTransaction(async (client) => {
+    if (!(await countrySupportsOperator(client, actor.id, method))) {
+      throw new RpcError("unsupported_withdrawal_method", 400, "22023");
+    }
+    const result = await client.query(
+      `INSERT INTO bankcard (id, numero, nom_client, methode)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE
+         SET numero = EXCLUDED.numero, nom_client = EXCLUDED.nom_client,
+             methode = EXCLUDED.methode
+       RETURNING id, numero, nom_client, methode, created_at`,
+      [actor.id, number, name, method],
+    );
+    return result.rows[0];
+  });
 }
 
 async function purchaseProduct(args: Args, user: AuthenticatedUser | undefined) {

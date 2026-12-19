@@ -18,6 +18,7 @@ async function buildAll() {
     entryPoints: [
       path.resolve(artifactDir, "src/index.ts"),
       path.resolve(artifactDir, "src/bootstrap-admin.ts"),
+      path.resolve(artifactDir, "src/seed-country-catalog.ts"),
     ],
     platform: "node",
     bundle: true,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/custom_code/country_runtime.dart';
 import '/utils/whatsapp_contact.dart';
 
 class GainsCmWidget extends StatefulWidget {
@@ -70,7 +71,7 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
             'Palier ${tier.level} atteint : ${tier.usersRequired} filleuls directs '
             'de niveau 1 avec un produit actif. '
             'Progression actuelle : $userCount utilisateurs. '
-            'Salaire mensuel demandé : ${_formatAmount(tier.monthlySalary)} FCFA.',
+            'Salaire mensuel demandé : ${_formatAmount(tier.monthlySalary)} ${CountryRuntime.currencySymbol}.',
       );
 
       if (url == null) {
@@ -292,7 +293,7 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${_formatAmount(tier.monthlySalary)} FCFA / mois',
+            '${_formatAmount(tier.monthlySalary)} ${CountryRuntime.currencySymbol} / mois',
             style: const TextStyle(
               color: Color(0xFFF2B90C),
               fontSize: 20,

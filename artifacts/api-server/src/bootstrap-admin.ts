@@ -1,4 +1,5 @@
 import { pool } from "@workspace/db";
+import { seedDefaultCountryCatalog } from "./lib/default-country-catalog";
 
 async function main() {
   const phone = process.argv
@@ -37,6 +38,7 @@ async function main() {
     await client.query(
       "INSERT INTO withdrawal_settings (id, enabled) VALUES (true, true) ON CONFLICT (id) DO NOTHING",
     );
+    await seedDefaultCountryCatalog(client);
     await client.query("COMMIT");
     console.log("Initial administrator enabled. Sign in and set the admin access code.");
   } catch (error) {

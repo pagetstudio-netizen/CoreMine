@@ -4,6 +4,7 @@ import '/components/copie_widget.dart';
 import '/components/lotterie_widget.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/custom_code/country_runtime.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import '/utils/whatsapp_contact.dart';
 import '/utils/invitation_link.dart';
@@ -55,8 +56,8 @@ class _BonusWidgetState extends State<BonusWidget> {
       final url = buildWhatsAppUrl(
         supportContact,
         message: isEnglish
-            ? 'Hello, I would like to request a bonus balance withdrawal. My current bonus balance is ${bonusBalance.toStringAsFixed(0)} FCFA.'
-            : 'Bonjour, je souhaite demander le retrait de mon bonus. Mon solde bonus actuel est de ${bonusBalance.toStringAsFixed(0)} FCFA.',
+            ? 'Hello, I would like to request a bonus balance withdrawal. My current bonus balance is ${bonusBalance.toStringAsFixed(0)} ${CountryRuntime.currencySymbol}.'
+            : 'Bonjour, je souhaite demander le retrait de mon bonus. Mon solde bonus actuel est de ${bonusBalance.toStringAsFixed(0)} ${CountryRuntime.currencySymbol}.',
       );
       if (url == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -180,8 +181,8 @@ class _BonusWidgetState extends State<BonusWidget> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      'Le retrait est disponible à partir de 2 000 FCFA. '
-                      'Solde actuel : ${bonusBalance.toStringAsFixed(0)} FCFA.',
+                      'Le retrait est disponible à partir de 2 000 ${CountryRuntime.currencySymbol}. '
+                      'Solde actuel : ${bonusBalance.toStringAsFixed(0)} ${CountryRuntime.currencySymbol}.',
                     ),
                   ),
                 );

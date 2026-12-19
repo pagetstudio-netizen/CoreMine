@@ -58,7 +58,10 @@ const tableDefinitions: Record<string, TableDefinition> = {
   },
   methode_retrait: {
     sqlName: '"methode_retrait"',
-    columns: ["id", "created_at", "logo", "reseau", "lien_paiement", "diponibilite"],
+    columns: [
+      "id", "created_at", "pays_id", "logo", "reseau", "lien_paiement",
+      "numero_depot", "diponibilite",
+    ],
     access: "public",
   },
   numero: {
@@ -73,7 +76,10 @@ const tableDefinitions: Record<string, TableDefinition> = {
   },
   pays: {
     sqlName: '"pays"',
-    columns: ["id", "created_at", "nom", "indicatif"],
+    columns: [
+      "id", "created_at", "nom", "indicatif", "code_iso", "devise",
+      "symbole_devise", "disponibilite",
+    ],
     access: "public",
   },
   "Produits": {

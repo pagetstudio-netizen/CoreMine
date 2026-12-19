@@ -11,6 +11,7 @@ import 'admin_style.dart';
 import 'admin_support_chat_tab.dart';
 import 'admin_users_tab.dart';
 import 'admin_bonus_codes_tab.dart';
+import 'admin_country_settings_tab.dart';
 
 class BalanceAdminWidget extends StatefulWidget {
   const BalanceAdminWidget({super.key});
@@ -358,7 +359,7 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
   Widget _adminPanel() => Theme(
         data: adminTheme(Theme.of(context)),
         child: DefaultTabController(
-          length: 6,
+          length: 7,
           child: Builder(
             builder: (panelContext) {
               final controller = DefaultTabController.of(panelContext);
@@ -458,6 +459,10 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                                   icon: Icon(Icons.redeem_outlined),
                                   text: 'Codes bonus',
                                 ),
+                                Tab(
+                                  icon: Icon(Icons.public_outlined),
+                                  text: 'Pays & opérateurs',
+                                ),
                               ],
                             ),
                           ),
@@ -471,6 +476,7 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                     AdminUsersTab(onChanged: _refreshDashboard),
                     const AdminSupportChatTab(),
                     const AdminBonusCodesTab(),
+                    const AdminCountrySettingsTab(),
                   ],
                 ),
                 bottomNavigationBar: compact
@@ -506,6 +512,11 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                             NavigationDestination(
                               icon: Icon(Icons.redeem_outlined),
                               label: 'Bonus',
+                            ),
+                            NavigationDestination(
+                              icon: Icon(Icons.public_outlined),
+                              selectedIcon: Icon(Icons.public),
+                              label: 'Pays',
                             ),
                           ],
                         ),

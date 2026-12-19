@@ -8,6 +8,7 @@ import '/flutter_flow/html_asset_image.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '/custom_code/country_payment_directory.dart';
 import 'meth_retrait_model.dart';
 export 'meth_retrait_model.dart';
 
@@ -286,11 +287,16 @@ class _MethRetraitWidgetState extends State<MethRetraitWidget> {
                       Padding(
                         padding:
                             EdgeInsetsDirectional.fromSTEB(0.0, 20.0, 0.0, 0.0),
-                        child: FutureBuilder<List<MethodeRetraitRow>>(
-                          future: MethodeRetraitTable().queryRows(
-                            queryFn: (q) => q,
-                          ),
+                        child: FutureBuilder<List<Map<String, dynamic>>>(
+                          future:
+                              CountryPaymentDirectory.currentUserOperators(),
                           builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return const Text(
+                                'Impossible de charger les opérateurs de votre pays.',
+                                style: TextStyle(color: Colors.white),
+                              );
+                            }
                             // Customize what your widget looks like when it's loading.
                             if (!snapshot.hasData) {
                               return Center(
@@ -304,21 +310,22 @@ class _MethRetraitWidgetState extends State<MethRetraitWidget> {
                                 ),
                               );
                             }
-                            List<MethodeRetraitRow>
-                                listViewMethodeRetraitRowList = snapshot.data!;
+                            final operators =
+                                snapshot.data ?? <Map<String, dynamic>>[];
 
                             return ListView.separated(
                               padding: EdgeInsets.zero,
                               primary: false,
                               shrinkWrap: true,
                               scrollDirection: Axis.vertical,
-                              itemCount: listViewMethodeRetraitRowList.length,
+                              itemCount: operators.length,
                               separatorBuilder: (_, __) =>
                                   SizedBox(height: 5.0),
                               itemBuilder: (context, listViewIndex) {
-                                final listViewMethodeRetraitRow =
-                                    listViewMethodeRetraitRowList[
-                                        listViewIndex];
+                                final operator = operators[listViewIndex];
+                                final logo = operator['logo']?.toString() ?? '';
+                                final name =
+                                    operator['reseau']?.toString() ?? '';
                                 return Column(
                                   mainAxisSize: MainAxisSize.max,
                                   children: [
@@ -337,10 +344,8 @@ class _MethRetraitWidgetState extends State<MethRetraitWidget> {
                                         hoverColor: Colors.transparent,
                                         highlightColor: Colors.transparent,
                                         onTap: () async {
-                                          FFAppState().logoRetrait =
-                                              listViewMethodeRetraitRow.logo!;
-                                          FFAppState().reseau =
-                                              listViewMethodeRetraitRow.reseau!;
+                                          FFAppState().logoRetrait = logo;
+                                          FFAppState().reseau = name;
                                           FFAppState().update(() {});
                                           Navigator.pop(context);
                                         },
@@ -359,21 +364,29 @@ class _MethRetraitWidgetState extends State<MethRetraitWidget> {
                                                     color: FlutterFlowTheme.of(
                                                             context)
                                                         .secondaryBackground,
-                                                    image: DecorationImage(
-                                                      fit: BoxFit.contain,
-                                                      image: Image.network(
-                                                        listViewMethodeRetraitRow
-                                                            .logo!,
-                                                      ).image,
-                                                    ),
+                                                    image: logo.isEmpty
+                                                        ? null
+                                                        : DecorationImage(
+                                                            fit: BoxFit.contain,
+                                                            image:
+                                                                Image.network(
+                                                              logo,
+                                                            ).image,
+                                                          ),
                                                     shape: BoxShape.circle,
                                                   ),
+                                                  child: logo.isEmpty
+                                                      ? const Icon(
+                                                          Icons
+                                                              .account_balance_wallet_outlined,
+                                                          size: 16,
+                                                        )
+                                                      : null,
                                                 ),
                                                 Text(
                                                   valueOrDefault<String>(
-                                                    listViewMethodeRetraitRow
-                                                        .reseau,
-                                                    'Orange',
+                                                    name,
+                                                    '',
                                                   ),
                                                   style: FlutterFlowTheme.of(
                                                           context)

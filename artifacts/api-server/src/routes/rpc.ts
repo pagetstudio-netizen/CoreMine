@@ -4,11 +4,13 @@ import { RpcError } from "../lib/rpc-utils";
 import { walletRpcHandlers } from "../lib/rpc-wallet";
 import { adminRpcHandlers } from "../lib/rpc-admin";
 import { communityRpcHandlers } from "../lib/rpc-community";
+import { catalogRpcHandlers } from "../lib/rpc-catalog";
 
 const rpcHandlers = {
   ...walletRpcHandlers,
   ...adminRpcHandlers,
   ...communityRpcHandlers,
+  ...catalogRpcHandlers,
 };
 
 const router: IRouter = Router();

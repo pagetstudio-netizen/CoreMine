@@ -3,33 +3,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('all three deposit pages have independent working links',
+  testWidgets('shows operators from the selected country configuration',
       (tester) async {
-    final selected = <String>[];
+    final selected = <Map<String, dynamic>>[];
+    var cryptoSelected = false;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: DepositMethodLinks(onSelected: selected.add),
+        body: DepositMethodLinks(
+          onSelected: selected.add,
+          onCryptoSelected: () => cryptoSelected = true,
+          loadOperators: () async => [
+            {
+              'id': 42,
+              'reseau': 'Wave',
+              'logo': null,
+              'numero_depot': '0700000000',
+            },
+          ],
+        ),
       ),
     ));
+    await tester.pumpAndSettle();
 
-    expect(find.text('MTN Mobile Money'), findsOneWidget);
-    expect(find.text('Orange Money'), findsOneWidget);
+    expect(find.text('Wave'), findsOneWidget);
+    expect(find.text('MTN Mobile Money'), findsNothing);
+    expect(find.text('Orange Money'), findsNothing);
     expect(find.text('USDT'), findsOneWidget);
-    expect(find.byType(Image), findsNWidgets(3));
-    expect(
-      tester.widgetList<Image>(find.byType(Image)).map(
-            (image) => (image.image as AssetImage).assetName,
-          ),
-      [
-        'assets/images/deposit_mtn.png',
-        'assets/images/deposit_orange.png',
-        'assets/images/deposit_usdt.png',
-      ],
-    );
-    for (final route in ['mtn', 'orange', 'usdt']) {
-      await tester.tap(find.byKey(ValueKey('deposit-$route')));
-      await tester.pump();
-    }
-    expect(selected, ['mtn', 'orange', 'usdt']);
+    await tester.tap(find.byKey(const ValueKey('deposit-42')));
+    await tester.pump();
+    expect(selected.single['reseau'], 'Wave');
+
+    await tester.tap(find.byKey(const ValueKey('deposit-usdt')));
+    expect(cryptoSelected, isTrue);
   });
 }

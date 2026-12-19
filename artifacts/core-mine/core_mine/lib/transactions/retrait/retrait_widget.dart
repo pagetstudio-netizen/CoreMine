@@ -4,6 +4,7 @@ import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import '/notifications/meth_retrait/meth_retrait_widget.dart';
+import '/custom_code/country_payment_directory.dart';
 import 'dart:ui';
 import '/flutter_flow/custom_functions.dart' as functions;
 import '/index.dart';
@@ -86,9 +87,20 @@ class _RetraitWidgetState extends State<RetraitWidget> {
   }
 
   Future<void> _linkBankcard() async {
+    final operators = await CountryPaymentDirectory.currentUserOperators();
+    if (operators.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Aucun moyen de retrait actif pour votre pays.'),
+          ),
+        );
+      }
+      return;
+    }
     final nameController = TextEditingController();
     final numberController = TextEditingController();
-    var method = 'Orange Money';
+    var method = operators.first['reseau']?.toString() ?? '';
     final formKey = GlobalKey<FormState>();
     final values = await showDialog<List<String>>(
       context: context,
@@ -136,15 +148,14 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                     focusedBorder: _cardFormBorder,
                     border: OutlineInputBorder(),
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'Orange Money',
-                      child: Text('Orange Money'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'MTN mobile Money',
-                      child: Text('MTN mobile Money'),
-                    ),
+                  items: [
+                    for (final operator in operators)
+                      DropdownMenuItem<String>(
+                        value: operator['reseau']?.toString() ?? '',
+                        child: Text(
+                          operator['reseau']?.toString() ?? '',
+                        ),
+                      ),
                   ],
                   onChanged: (value) {
                     if (value != null) setDialogState(() => method = value);
@@ -237,7 +248,7 @@ class _RetraitWidgetState extends State<RetraitWidget> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Liez un compte Orange Money ou MTN mobile Money pour demander un retrait.',
+                'Liez un compte auprès d’un opérateur disponible dans votre pays pour demander un retrait.',
                 style: TextStyle(color: Colors.white70),
               ),
               const SizedBox(height: 10),
@@ -830,12 +841,14 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                                             decoration:
                                                                                 BoxDecoration(
                                                                               color: FlutterFlowTheme.of(context).secondaryBackground,
-                                                                              image: DecorationImage(
-                                                                                fit: BoxFit.contain,
-                                                                                image: Image.network(
-                                                                                  FFAppState().logoRetrait,
-                                                                                ).image,
-                                                                              ),
+                                                                              image: FFAppState().logoRetrait.isEmpty
+                                                                                  ? null
+                                                                                  : DecorationImage(
+                                                                                      fit: BoxFit.contain,
+                                                                                      image: Image.network(
+                                                                                        FFAppState().logoRetrait,
+                                                                                      ).image,
+                                                                                    ),
                                                                               shape: BoxShape.circle,
                                                                               border: Border.all(
                                                                                 color: Color(0x8714181B),
@@ -843,6 +856,13 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                                             ),
                                                                             alignment:
                                                                                 AlignmentDirectional(0.0, 0.0),
+                                                                            child: FFAppState().logoRetrait.isEmpty
+                                                                                ? Icon(
+                                                                                    Icons.account_balance_wallet_outlined,
+                                                                                    size: 15,
+                                                                                    color: FlutterFlowTheme.of(context).primaryText,
+                                                                                  )
+                                                                                : null,
                                                                           ),
                                                                           Text(
                                                                             _bankCard?.methode ??

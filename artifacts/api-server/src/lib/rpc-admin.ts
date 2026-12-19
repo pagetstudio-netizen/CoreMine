@@ -29,6 +29,15 @@ function positiveInteger(args: Args, key: string): number {
   return value;
 }
 
+function validHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export const adminRpcHandlers: Record<string, RpcHandler> = {
   is_balance_admin_member: async (_args, user) => {
     if (!user) return false;
@@ -452,6 +461,255 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         );
       }
       await recordAdminAction(client, actor.id, row.id, action === "paid" ? "withdrawal_paid" : "withdrawal_rejected", { num });
+      return true;
+    }),
+  admin_list_countries: async (_args, user) =>
+    inTransaction(async (client) => {
+      await requireAdmin(client, user, true);
+      const result = await client.query(
+        `SELECT country.id, country.nom, country.indicatif, country.code_iso,
+           country.devise, country.symbole_devise, country.disponibilite,
+           count(method.id)::integer AS operator_count,
+           count(method.id) FILTER (WHERE method.diponibilite IS TRUE)::integer
+             AS active_operator_count
+         FROM pays AS country
+         LEFT JOIN methode_retrait AS method ON method.pays_id = country.id
+         GROUP BY country.id
+         ORDER BY country.nom`,
+      );
+      return result.rows;
+    }),
+  admin_list_country_operators: async (args, user) =>
+    inTransaction(async (client) => {
+      await requireAdmin(client, user, true);
+      const countryId = positiveInteger(args, "p_country_id");
+      const result = await client.query(
+        `SELECT id, pays_id, reseau, logo, lien_paiement, numero_depot,
+           diponibilite, created_at
+         FROM methode_retrait WHERE pays_id = $1
+         ORDER BY reseau`,
+        [countryId],
+      );
+      return result.rows;
+    }),
+  admin_save_country: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const countryId = numberArg(args, "p_country_id", false);
+      if (
+        countryId !== null &&
+        (!Number.isInteger(countryId) || countryId <= 0)
+      ) {
+        throw new RpcError("invalid_country_id", 400, "22023");
+      }
+      const name = stringArg(args, "p_name")?.trim() ?? "";
+      const callingCode = stringArg(args, "p_calling_code")?.trim() ?? "";
+      const isoCode = stringArg(args, "p_iso_code")?.trim().toUpperCase() ?? "";
+      const currencyCode =
+        stringArg(args, "p_currency_code")?.trim().toUpperCase() ?? "";
+      const currencySymbol =
+        stringArg(args, "p_currency_symbol")?.trim() ?? "";
+      const enabled = booleanArg(args, "p_enabled", false) ?? true;
+      if (
+        !name ||
+        name.length > 100 ||
+        !/^\+?[0-9]{1,4}$/.test(callingCode) ||
+        !/^[A-Z]{2}$/.test(isoCode) ||
+        !/^[A-Z]{3}$/.test(currencyCode) ||
+        !currencySymbol ||
+        currencySymbol.length > 16
+      ) {
+        throw new RpcError("invalid_country_settings", 400, "22023");
+      }
+      const normalizedCallingCode = callingCode.startsWith("+")
+        ? callingCode
+        : `+${callingCode}`;
+      const duplicate = await client.query(
+        `SELECT 1 FROM pays WHERE upper(code_iso) = $1
+         AND ($2::integer IS NULL OR id <> $2) LIMIT 1`,
+        [isoCode, countryId],
+      );
+      if (duplicate.rowCount) {
+        throw new RpcError("country_iso_code_already_exists", 409, "23505");
+      }
+      if (countryId !== null && !enabled) {
+        const current = await client.query<{ disponibilite: boolean }>(
+          "SELECT disponibilite FROM pays WHERE id = $1 FOR UPDATE",
+          [countryId],
+        );
+        if (!current.rowCount) {
+          throw new RpcError("country_not_found", 404, "P0002");
+        }
+        if (current.rows[0].disponibilite) {
+          const active = await client.query<{ count: string }>(
+            "SELECT count(*)::text AS count FROM pays WHERE disponibilite IS TRUE",
+          );
+          if (Number(active.rows[0]?.count ?? 0) <= 1) {
+            throw new RpcError("last_active_country_required", 400, "P0001");
+          }
+        }
+      }
+      let saved: { id: number } | undefined;
+      if (countryId !== null) {
+        const result = await client.query<{ id: number }>(
+          `UPDATE pays SET nom = $2, indicatif = $3, code_iso = $4,
+             devise = $5, symbole_devise = $6, disponibilite = $7
+           WHERE id = $1 RETURNING id`,
+          [
+            countryId,
+            name,
+            normalizedCallingCode,
+            isoCode,
+            currencyCode,
+            currencySymbol,
+            enabled,
+          ],
+        );
+        saved = result.rows[0];
+      } else {
+        const result = await client.query<{ id: number }>(
+          `INSERT INTO pays
+             (nom, indicatif, code_iso, devise, symbole_devise, disponibilite)
+           VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+          [
+            name,
+            normalizedCallingCode,
+            isoCode,
+            currencyCode,
+            currencySymbol,
+            enabled,
+          ],
+        );
+        saved = result.rows[0];
+      }
+      if (!saved) throw new RpcError("country_not_found", 404, "P0002");
+      await recordAdminAction(client, actor.id, null, "country_saved", {
+        country_id: saved.id,
+        name,
+        iso_code: isoCode,
+        enabled,
+      });
+      return saved.id;
+    }),
+  admin_set_country_enabled: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const countryId = positiveInteger(args, "p_country_id");
+      const enabled = booleanArg(args, "p_enabled");
+      if (!enabled) {
+        const active = await client.query<{ count: string }>(
+          "SELECT count(*)::text AS count FROM pays WHERE disponibilite IS TRUE",
+        );
+        if (Number(active.rows[0]?.count ?? 0) <= 1) {
+          throw new RpcError("last_active_country_required", 400, "P0001");
+        }
+      }
+      const result = await client.query(
+        "UPDATE pays SET disponibilite = $2 WHERE id = $1 RETURNING id",
+        [countryId, enabled],
+      );
+      if (!result.rowCount) throw new RpcError("country_not_found", 404, "P0002");
+      await recordAdminAction(client, actor.id, null, "country_availability_changed", {
+        country_id: countryId,
+        enabled,
+      });
+      return true;
+    }),
+  admin_save_country_operator: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const operatorId = numberArg(args, "p_operator_id", false);
+      if (
+        operatorId !== null &&
+        (!Number.isInteger(operatorId) || operatorId <= 0)
+      ) {
+        throw new RpcError("invalid_operator_id", 400, "22023");
+      }
+      const countryId = positiveInteger(args, "p_country_id");
+      const name = stringArg(args, "p_name")?.trim() ?? "";
+      const logo = stringArg(args, "p_logo", false)?.trim() || null;
+      const paymentLink =
+        stringArg(args, "p_payment_link", false)?.trim() || null;
+      const depositNumber =
+        stringArg(args, "p_deposit_number", false)?.trim() || null;
+      const enabled = booleanArg(args, "p_enabled", false) ?? true;
+      const country = await client.query(
+        "SELECT 1 FROM pays WHERE id = $1",
+        [countryId],
+      );
+      if (!country.rowCount) throw new RpcError("country_not_found", 404, "P0002");
+      if (
+        name.length < 2 ||
+        name.length > 80 ||
+        (logo !== null && (!validHttpUrl(logo) || logo.length > 500)) ||
+        (paymentLink !== null &&
+          (!validHttpUrl(paymentLink) || paymentLink.length > 500)) ||
+        (depositNumber !== null && depositNumber.length > 80)
+      ) {
+        throw new RpcError("invalid_operator_settings", 400, "22023");
+      }
+      const duplicate = await client.query(
+        `SELECT 1 FROM methode_retrait
+         WHERE pays_id = $1 AND lower(reseau) = lower($2)
+           AND ($3::integer IS NULL OR id <> $3)
+         LIMIT 1`,
+        [countryId, name, operatorId],
+      );
+      if (duplicate.rowCount) {
+        throw new RpcError("operator_already_exists_for_country", 409, "23505");
+      }
+      let saved: { id: number } | undefined;
+      if (operatorId !== null) {
+        const result = await client.query<{ id: number }>(
+          `UPDATE methode_retrait SET pays_id = $2, reseau = $3, logo = $4,
+             lien_paiement = $5, numero_depot = $6, diponibilite = $7
+           WHERE id = $1 RETURNING id`,
+          [
+            operatorId,
+            countryId,
+            name,
+            logo,
+            paymentLink,
+            depositNumber,
+            enabled,
+          ],
+        );
+        saved = result.rows[0];
+      } else {
+        const result = await client.query<{ id: number }>(
+          `INSERT INTO methode_retrait
+             (pays_id, reseau, logo, lien_paiement, numero_depot, diponibilite)
+           VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+          [countryId, name, logo, paymentLink, depositNumber, enabled],
+        );
+        saved = result.rows[0];
+      }
+      if (!saved) throw new RpcError("operator_not_found", 404, "P0002");
+      await recordAdminAction(client, actor.id, null, "country_operator_saved", {
+        operator_id: saved.id,
+        country_id: countryId,
+        name,
+        enabled,
+      });
+      return saved.id;
+    }),
+  admin_set_country_operator_enabled: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const operatorId = positiveInteger(args, "p_operator_id");
+      const enabled = booleanArg(args, "p_enabled");
+      const result = await client.query(
+        "UPDATE methode_retrait SET diponibilite = $2 WHERE id = $1 RETURNING pays_id",
+        [operatorId, enabled],
+      );
+      if (!result.rowCount) throw new RpcError("operator_not_found", 404, "P0002");
+      await recordAdminAction(
+        client,
+        actor.id,
+        null,
+        "country_operator_availability_changed",
+        { operator_id: operatorId, country_id: result.rows[0].pays_id, enabled },
+      );
       return true;
     }),
 };

@@ -16,7 +16,9 @@ Application Flutter CoreMine exécutée en aperçu web sur Replit, sans modifica
 - Supabase : configuration cliente et migrations conservées pour une reconnexion future (`USE_SUPABASE_BACKEND=true`)
 - Schéma Replit : `pnpm --filter @workspace/db run push` (base de développement vide au démarrage)
 - Premier administrateur : créer le compte et terminer son profil, puis lancer `pnpm --filter @workspace/api-server run bootstrap-admin -- <téléphone>`
-- Les catalogues financiers (`Produits`, `auto`, méthodes de paiement et pays) ne sont pas importés ; ils doivent être ajoutés avant l'exploitation.
+- Pays et opérateurs : configuration stockée dans PostgreSQL, chargée dynamiquement par le site et modifiable dans l’onglet « Pays » du panel admin.
+- Catalogue initial vide : `pnpm --filter @workspace/api-server run seed-country-catalog` ajoute Togo, Bénin, Côte d’Ivoire et Cameroun avec les opérateurs validés. La commande ne remplace jamais un catalogue déjà présent; le bootstrap du premier admin initialise aussi les valeurs absentes.
+- Destinations de paiement (numéro marchand / lien) : à saisir dans le panel admin. Les catalogues `Produits` et `auto` restent à remplir avec les valeurs approuvées.
 - Serveur web de prévisualisation : Node.js (`artifacts/core-mine/server.js`) avec support des routes GoRouter
 - Préparer un paquet déployable sur Plesk : `pnpm --filter @workspace/core-mine run build:plesk` (archive dans `generated-artifacts/coremine-plesk.zip`)
 

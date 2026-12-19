@@ -124,18 +124,40 @@ export const pays = pgTable("pays", {
     .notNull(),
   nom: text("nom"),
   indicatif: text("indicatif"),
-});
+  codeIso: text("code_iso"),
+  devise: text("devise"),
+  symboleDevise: text("symbole_devise"),
+  disponibilite: boolean("disponibilite").default(true).notNull(),
+}, (table) => ({
+  isoUnique: uniqueIndex("pays_code_iso_unique").on(table.codeIso),
+  enabledIdx: index("pays_disponibilite_idx").on(table.disponibilite),
+}));
 
-export const methodeRetrait = pgTable("methode_retrait", {
-  id: serial("id").primaryKey(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  logo: text("logo"),
-  reseau: text("reseau"),
-  lienPaiement: text("lien_paiement"),
-  diponibilite: boolean("diponibilite").default(true),
-});
+export const methodeRetrait = pgTable(
+  "methode_retrait",
+  {
+    id: serial("id").primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    paysId: integer("pays_id").references(() => pays.id, {
+      onDelete: "cascade",
+    }),
+    logo: text("logo"),
+    reseau: text("reseau"),
+    lienPaiement: text("lien_paiement"),
+    numeroDepot: text("numero_depot"),
+    diponibilite: boolean("diponibilite").default(true).notNull(),
+  },
+  (table) => ({
+    countryOperatorUnique: uniqueIndex("methode_retrait_country_network_unique")
+      .on(table.paysId, table.reseau),
+    countryEnabledIdx: index("methode_retrait_country_enabled_idx").on(
+      table.paysId,
+      table.diponibilite,
+    ),
+  }),
+);
 
 export const numero = pgTable("numero", {
   id: serial("id").primaryKey(),

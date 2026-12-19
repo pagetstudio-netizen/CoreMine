@@ -7,6 +7,8 @@ import 'package:flutter/material.dart' hide Container, Image;
 import '/flutter_flow/html_asset_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '/backend/supabase/supabase.dart';
 import 'recharge_model.dart';
 import 'deposit_method_links.dart';
 import 'mobile_deposit_request.dart';
@@ -26,6 +28,8 @@ class _RechargeWidgetState extends State<RechargeWidget> {
   late RechargeModel _model;
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
+  final _depositRequest = MobileDepositRequest();
+  bool _submittingDeposit = false;
 
   @override
   void initState() {
@@ -47,6 +51,124 @@ class _RechargeWidgetState extends State<RechargeWidget> {
     _model.dispose();
 
     super.dispose();
+  }
+
+  Future<void> _selectMobileOperator(
+    Map<String, dynamic> operator,
+  ) async {
+    final amount = int.tryParse(_model.textController?.text.trim() ?? '');
+    if (amount == null || amount < 3000) {
+      _showDepositMessage('Le montant minimum de recharge est de 3000.');
+      return;
+    }
+    final number =
+        normalizeDepositNumber(_model.accountNumberController?.text ?? '');
+    if (!isValidDepositNumber(number)) {
+      _showDepositMessage(
+          'Saisis un numéro de dépôt valide avant de continuer.');
+      _model.accountNumberFocusNode?.requestFocus();
+      return;
+    }
+    final network = operator['reseau']?.toString().trim() ?? '';
+    if (network.isEmpty) return;
+    final destination = operator['numero_depot']?.toString().trim() ?? '';
+    final paymentLink = operator['lien_paiement']?.toString().trim() ?? '';
+    final currency = operator['currency_symbol']?.toString().trim() ?? '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Recharge avec $network'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Montant : $amount ${currency.isEmpty ? 'FCFA' : currency}'),
+            const SizedBox(height: 10),
+            Text(
+              destination.isNotEmpty
+                  ? 'Envoie le paiement au numéro $destination.'
+                  : paymentLink.isNotEmpty
+                      ? 'Utilise le lien de paiement pour envoyer le montant indiqué.'
+                      : 'Aucun moyen de paiement n’a été configuré. Contacte le service client avant de payer.',
+            ),
+            if (paymentLink.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () => _openPaymentLink(paymentLink),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Ouvrir le lien de paiement'),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: destination.isEmpty && paymentLink.isEmpty
+                ? null
+                : () => Navigator.pop(dialogContext, true),
+            child: const Text('J’ai effectué le paiement'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _submittingDeposit = true);
+    try {
+      await _depositRequest.submit(
+        amount: amount,
+        number: number,
+        network: network,
+        send: (params) => SupaFlow.client.rpc(
+          'request_recharge',
+          params: params,
+        ),
+      );
+      _depositRequest.clearRequest();
+      if (mounted) {
+        _showDepositMessage(
+          'Demande de recharge envoyée. Elle sera vérifiée par l’administration.',
+        );
+      }
+    } catch (error) {
+      final message = error.toString().contains('unsupported_recharge_network')
+          ? 'Cet opérateur n’est plus disponible dans votre pays.'
+          : 'Impossible d’envoyer la demande de recharge. Réessaie.';
+      _showDepositMessage(message);
+    } finally {
+      if (mounted) setState(() => _submittingDeposit = false);
+    }
+  }
+
+  Future<void> _openPaymentLink(String link) async {
+    final uri = Uri.tryParse(link);
+    if (uri == null ||
+        !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      _showDepositMessage('Impossible d’ouvrir le lien de paiement.');
+    }
+  }
+
+  void _showDepositMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _openUsdtDeposit() {
+    final amount = int.tryParse(_model.textController?.text.trim() ?? '');
+    if (amount == null || amount < 3000) {
+      _showDepositMessage('Le montant minimum de recharge est de 3000.');
+      return;
+    }
+    context.pushNamed(
+      'usdt',
+      queryParameters:
+          {'montant': serializeParam(amount, ParamType.int)}.withoutNulls,
+    );
   }
 
   @override
@@ -766,44 +888,10 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                 ),
                               ),
                               DepositMethodLinks(
-                                onSelected: (routeName) {
-                                  final amount = int.tryParse(
-                                      _model.textController?.text.trim() ?? '');
-                                  if (amount == null || amount < 3000) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                            'Le montant minimum de recharge est de 3000.'),
-                                        backgroundColor: Color(0xFFDA2F2F),
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  final number = normalizeDepositNumber(
-                                      _model.accountNumberController?.text ?? '');
-                                  if (routeName != 'usdt' &&
-                                      !isValidDepositNumber(number)) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                            'Saisis un numéro de dépôt valide avant de continuer.'),
-                                        backgroundColor: Color(0xFFDA2F2F),
-                                      ),
-                                    );
-                                    _model.accountNumberFocusNode?.requestFocus();
-                                    return;
-                                  }
-                                  context.pushNamed(
-                                    routeName,
-                                    queryParameters: {
-                                      'montant': serializeParam(
-                                          amount, ParamType.int),
-                                      if (routeName != 'usdt')
-                                        'numeroDepot': serializeParam(
-                                            number, ParamType.String),
-                                    }.withoutNulls,
-                                  );
-                                },
+                                onSelected: _submittingDeposit
+                                    ? (_) {}
+                                    : _selectMobileOperator,
+                                onCryptoSelected: _openUsdtDeposit,
                               ),
                             ],
                           ),

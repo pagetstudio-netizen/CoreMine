@@ -18,6 +18,9 @@ class MethodeRetraitRow extends SupabaseDataRow {
   int get id => getField<int>('id')!;
   set id(int value) => setField<int>('id', value);
 
+  int? get paysId => getField<int>('pays_id');
+  set paysId(int? value) => setField<int>('pays_id', value);
+
   DateTime? get createdAt => getField<DateTime>('created_at');
   set createdAt(DateTime? value) => setField<DateTime>('created_at', value);
 
@@ -29,6 +32,9 @@ class MethodeRetraitRow extends SupabaseDataRow {
 
   String? get lienPaiement => getField<String>('lien_paiement');
   set lienPaiement(String? value) => setField<String>('lien_paiement', value);
+
+  String? get numeroDepot => getField<String>('numero_depot');
+  set numeroDepot(String? value) => setField<String>('numero_depot', value);
 
   bool? get diponibilite => getField<bool>('diponibilite');
   set diponibilite(bool? value) => setField<bool>('diponibilite', value);

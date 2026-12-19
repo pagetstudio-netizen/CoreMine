@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'mtn_model.dart';
 import '../recharge/mobile_deposit_request.dart';
+import '/custom_code/country_runtime.dart';
 export 'mtn_model.dart';
 
 class MtnWidget extends StatefulWidget {
@@ -343,7 +344,7 @@ class _MtnWidgetState extends State<MtnWidget> {
                                             ),
                                       ),
                                       Text(
-                                        '${widget!.montant?.toString()} FCFA',
+                                        '${widget!.montant?.toString()} ${CountryRuntime.currencySymbol}',
                                         style: FlutterFlowTheme.of(context)
                                             .bodyMedium
                                             .override(

@@ -12,6 +12,11 @@ class MobileDepositRequest {
   String? _fingerprint;
   bool _sending = false;
 
+  void clearRequest() {
+    _requestId = null;
+    _fingerprint = null;
+  }
+
   Future<bool> submit({
     required int? amount,
     required String number,
@@ -20,12 +25,13 @@ class MobileDepositRequest {
   }) async {
     if (_sending) return false;
     if (amount == null || amount < 3000) {
-      throw const FormatException('Le montant minimum de recharge est de 3000.');
+      throw const FormatException(
+          'Le montant minimum de recharge est de 3000.');
     }
     if (!isValidDepositNumber(number)) {
       throw const FormatException('Saisis un numéro de dépôt valide.');
     }
-    if (!['MTN', 'Orange'].contains(network)) {
+    if (network.trim().isEmpty || network.length > 80) {
       throw const FormatException('Réseau de dépôt invalide.');
     }
     final account = normalizeDepositNumber(number);

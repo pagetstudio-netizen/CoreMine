@@ -1,6 +1,7 @@
 import '/auth/supabase_auth/auth_util.dart';
 import '/auth/auth_language_selector.dart';
 import '/backend/supabase/supabase.dart';
+import '/custom_code/country_payment_directory.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
@@ -1413,6 +1414,8 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                                       .trim(),
                                                 },
                                               );
+                                              await CountryPaymentDirectory
+                                                  .refreshCurrentUserCountry();
                                             } catch (_) {
                                               if (!context.mounted) {
                                                 return;

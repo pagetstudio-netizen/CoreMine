@@ -23,7 +23,7 @@ class FFAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _pays = '+000';
+  String _pays = '';
   String get pays => _pays;
   set pays(String value) {
     _pays = value;
@@ -41,14 +41,13 @@ class FFAppState extends ChangeNotifier {
     _solde = value;
   }
 
-  String _logoRetrait =
-      'https://ixfrmsbzuvilntgiokdz.supabase.co/storage/v1/object/public/images/images/Orange_money-removebg-preview1.png';
+  String _logoRetrait = '';
   String get logoRetrait => _logoRetrait;
   set logoRetrait(String value) {
     _logoRetrait = value;
   }
 
-  String _reseau = 'Orange Money (OM)';
+  String _reseau = '';
   String get reseau => _reseau;
   set reseau(String value) {
     _reseau = value;

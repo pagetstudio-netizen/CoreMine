@@ -2,6 +2,7 @@ import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/custom_code/country_runtime.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import 'dart:ui';
 import '/custom_code/widgets/index.dart' as custom_widgets;
@@ -255,7 +256,7 @@ class _LotterieWidgetState extends State<LotterieWidget> {
                                       return AlertDialog(
                                         title: Text('Félicitation🎉'),
                                         content: Text(
-                                            'Vous avez reçu un bonus de ${reward.toString()}FCFA'),
+                                            'Vous avez reçu un bonus de ${reward.toString()} ${CountryRuntime.currencySymbol}'),
                                         actions: [
                                           TextButton(
                                             onPressed: () => Navigator.pop(

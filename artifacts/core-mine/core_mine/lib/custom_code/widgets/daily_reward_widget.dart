@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '/custom_code/country_runtime.dart';
 
 /// Widget de récompense journalière (streak de 7 jours).
 ///
@@ -140,8 +141,8 @@ class _DailyRewardWidgetState extends State<DailyRewardWidget> {
           SnackBar(
             content: Text(
               isEnglish
-                  ? 'The $amount FCFA bonus was added to your balance.'
-                  : 'Le bonus de $amount FCFA a été ajouté à votre solde.',
+                  ? 'The $amount ${CountryRuntime.currencySymbol} bonus was added to your balance.'
+                  : 'Le bonus de $amount ${CountryRuntime.currencySymbol} a été ajouté à votre solde.',
             ),
           ),
         );

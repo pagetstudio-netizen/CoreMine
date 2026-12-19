@@ -287,7 +287,8 @@ class _PaysWidgetState extends State<PaysWidget> {
                             EdgeInsetsDirectional.fromSTEB(0.0, 20.0, 0.0, 0.0),
                         child: FutureBuilder<List<PaysRow>>(
                           future: PaysTable().queryRows(
-                            queryFn: (q) => q,
+                            queryFn: (q) =>
+                                q.eq('disponibilite', true).order('nom'),
                           ),
                           builder: (context, snapshot) {
                             // Customize what your widget looks like when it's loading.
@@ -345,7 +346,7 @@ class _PaysWidgetState extends State<PaysWidget> {
                                             Text(
                                               valueOrDefault<String>(
                                                 listViewPaysRow.nom,
-                                                'Cameroun',
+                                                'Pays',
                                               ),
                                               style: FlutterFlowTheme.of(
                                                       context)
@@ -379,7 +380,7 @@ class _PaysWidgetState extends State<PaysWidget> {
                                                 Text(
                                                   valueOrDefault<String>(
                                                     listViewPaysRow.indicatif,
-                                                    '+237',
+                                                    '',
                                                   ),
                                                   style: FlutterFlowTheme.of(
                                                           context)
@@ -413,6 +414,26 @@ class _PaysWidgetState extends State<PaysWidget> {
                                                                 .fontStyle,
                                                       ),
                                                 ),
+                                                if ((listViewPaysRow.devise ??
+                                                        '')
+                                                    .isNotEmpty)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            left: 8),
+                                                    child: Text(
+                                                      '${listViewPaysRow.devise} · ${listViewPaysRow.symboleDevise ?? ''}',
+                                                      style:
+                                                          FlutterFlowTheme.of(
+                                                                  context)
+                                                              .bodySmall
+                                                              .copyWith(
+                                                                color: FlutterFlowTheme.of(
+                                                                        context)
+                                                                    .secondaryBackground,
+                                                              ),
+                                                    ),
+                                                  ),
                                                 Theme(
                                                   data: ThemeData(
                                                     checkboxTheme:

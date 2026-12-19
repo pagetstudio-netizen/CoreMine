@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../custom_code/country_runtime.dart';
 
 const _kLocaleStorageKey = '__locale_key__';
 
@@ -34,14 +35,15 @@ class FFLocalizations {
       ? languages().indexOf(languageCode)
       : 0;
 
-  String getText(String key) =>
-      (kTranslationsMap[key] ?? {})[locale.toString()] ?? '';
+  String getText(String key) => CountryRuntime.replaceCurrency(
+        (kTranslationsMap[key] ?? {})[locale.toString()] ?? '',
+      );
 
   String getVariableText({
     String? frText = '',
     String? enText = '',
   }) =>
-      [frText, enText][languageIndex] ?? '';
+      CountryRuntime.replaceCurrency([frText, enText][languageIndex] ?? '');
 
   static const Set<String> _languagesWithShortCode = {
     'ar',

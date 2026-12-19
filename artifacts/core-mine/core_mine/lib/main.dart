@@ -12,6 +12,8 @@ import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import 'flutter_flow/flutter_flow_util.dart';
 import 'flutter_flow/internationalization.dart';
+import 'custom_code/country_payment_directory.dart';
+import 'custom_code/country_runtime.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'flutter_flow/nav/nav.dart';
 import 'index.dart';
@@ -82,12 +84,28 @@ class _MyAppState extends State<MyApp> {
     currentUser = initialAuthUser;
     _appStateNotifier.update(initialAuthUser);
     _appStateNotifier.stopShowingSplashImage();
+    if (initialAuthUser.loggedIn) _refreshCountryCurrency();
     _router = createRouter(_appStateNotifier);
     userStream = coreMineSupabaseUserStream()
       ..listen((user) {
         _appStateNotifier.update(user);
+        if (user.loggedIn) {
+          _refreshCountryCurrency();
+        } else {
+          CountryRuntime.currencySymbol = '';
+          FFAppState().update(() {});
+        }
       });
     jwtTokenStream.listen((_) {});
+  }
+
+  Future<void> _refreshCountryCurrency() async {
+    try {
+      await CountryPaymentDirectory.refreshCurrentUserCountry();
+      FFAppState().update(() {});
+    } catch (_) {
+      CountryRuntime.currencySymbol = '';
+    }
   }
 
   void setLocale(String language) {

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '/backend/supabase/supabase.dart';
 import 'admin_style.dart';
+import '/custom_code/country_runtime.dart';
 
 typedef BonusCodeListLoader = Future<List<Map<String, dynamic>>> Function();
 typedef BonusCodeCreator = Future<Map<String, dynamic>> Function({
@@ -324,16 +325,16 @@ class _AdminBonusCodesTabState extends State<AdminBonusCodesTab> {
                       enabled: !busy,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Montant du bonus',
-                        suffixText: 'FCFA',
+                        suffixText: CountryRuntime.currencySymbol,
                       ),
                       validator: (value) => _positiveIntegerError(
                         value,
                         minimum: 1,
                         maximum: 1000000000,
                         message:
-                            'Saisissez un montant entre 1 et 1 000 000 000 FCFA.',
+                            'Saisissez un montant entre 1 et 1 000 000 000 ${CountryRuntime.currencySymbol}.',
                       ),
                     );
                     final maxField = TextFormField(
@@ -515,7 +516,7 @@ class _AdminBonusCodesTabState extends State<AdminBonusCodesTab> {
                     runSpacing: 4,
                     children: [
                       Text(
-                        '${_formatAmount(code['amount'])} FCFA',
+                        '${_formatAmount(code['amount'])} ${CountryRuntime.currencySymbol}',
                         style: const TextStyle(
                           color: adminTeal,
                           fontWeight: FontWeight.w700,

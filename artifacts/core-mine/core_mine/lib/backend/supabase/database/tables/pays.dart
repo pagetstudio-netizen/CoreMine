@@ -25,4 +25,16 @@ class PaysRow extends SupabaseDataRow {
 
   String? get indicatif => getField<String>('indicatif');
   set indicatif(String? value) => setField<String>('indicatif', value);
+
+  String? get codeIso => getField<String>('code_iso');
+  set codeIso(String? value) => setField<String>('code_iso', value);
+
+  String? get devise => getField<String>('devise');
+  set devise(String? value) => setField<String>('devise', value);
+
+  String? get symboleDevise => getField<String>('symbole_devise');
+  set symboleDevise(String? value) => setField<String>('symbole_devise', value);
+
+  bool? get disponibilite => getField<bool>('disponibilite');
+  set disponibilite(bool? value) => setField<bool>('disponibilite', value);
 }

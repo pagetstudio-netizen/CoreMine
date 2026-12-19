@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'orange_model.dart';
 import '../recharge/mobile_deposit_request.dart';
+import '/custom_code/country_runtime.dart';
 export 'orange_model.dart';
 
 class OrangeWidget extends StatefulWidget {
@@ -346,7 +347,7 @@ class _OrangeWidgetState extends State<OrangeWidget> {
                                             ),
                                       ),
                                       Text(
-                                        '${widget!.montant?.toString()} FCFA',
+                                        '${widget!.montant?.toString()} ${CountryRuntime.currencySymbol}',
                                         style: FlutterFlowTheme.of(context)
                                             .bodyMedium
                                             .override(
