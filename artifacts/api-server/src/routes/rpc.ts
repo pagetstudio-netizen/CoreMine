@@ -2,13 +2,21 @@ import { Router, type IRouter } from "express";
 import { optionalAuth } from "../middlewares/auth";
 import { RpcError } from "../lib/rpc-utils";
 import { walletRpcHandlers } from "../lib/rpc-wallet";
+import { adminRpcHandlers } from "../lib/rpc-admin";
+import { communityRpcHandlers } from "../lib/rpc-community";
+
+const rpcHandlers = {
+  ...walletRpcHandlers,
+  ...adminRpcHandlers,
+  ...communityRpcHandlers,
+};
 
 const router: IRouter = Router();
 router.use(optionalAuth);
 
 router.post("/rest/v1/rpc/:name", async (req, res, next) => {
   try {
-    const handler = walletRpcHandlers[req.params.name];
+    const handler = rpcHandlers[req.params.name];
     if (!handler) {
       res.status(404).json({
         code: "PGRST202",

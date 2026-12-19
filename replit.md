@@ -12,7 +12,11 @@ Application Flutter CoreMine exécutée en aperçu web sur Replit, sans modifica
 ## Stack
 
 - Flutter 3.32.0 (Dart 3.8.0) via dépendance système Nix `flutter`
-- Backend & Auth : projet Supabase externe déjà configuré dans le client Flutter (ne pas remplacer ni migrer)
+- Backend & Auth actifs : API Node.js CoreMine + PostgreSQL Replit, avec connexion téléphone et mot de passe
+- Supabase : configuration cliente et migrations conservées pour une reconnexion future (`USE_SUPABASE_BACKEND=true`)
+- Schéma Replit : `pnpm --filter @workspace/db run push` (base de développement vide au démarrage)
+- Premier administrateur : créer le compte et terminer son profil, puis lancer `pnpm --filter @workspace/api-server run bootstrap-admin -- <téléphone>`
+- Les catalogues financiers (`Produits`, `auto`, méthodes de paiement et pays) ne sont pas importés ; ils doivent être ajoutés avant l'exploitation.
 - Serveur web de prévisualisation : Node.js (`artifacts/core-mine/server.js`) avec support des routes GoRouter
 - Préparer un paquet déployable sur Plesk : `pnpm --filter @workspace/core-mine run build:plesk` (archive dans `generated-artifacts/coremine-plesk.zip`)
 

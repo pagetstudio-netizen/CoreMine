@@ -761,9 +761,60 @@ class _LoginWidgetState extends State<LoginWidget> {
                                                   return;
                                                 }
 
-                                                context.goNamedAuth(
-                                                    HomeWidget.routeName,
-                                                    context.mounted);
+                                                try {
+                                                  final profile =
+                                                      await UserTable()
+                                                          .querySingleRow(
+                                                    queryFn: (query) =>
+                                                        query.eq(
+                                                      'id',
+                                                      user.uid!,
+                                                    ),
+                                                  );
+                                                  if (!context.mounted) {
+                                                    return;
+                                                  }
+                                                  if (profile.isEmpty) {
+                                                    ScaffoldMessenger.of(
+                                                            context)
+                                                        .showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          FFLocalizations.of(
+                                                                      context)
+                                                                  .languageCode ==
+                                                              'fr'
+                                                          ? 'Terminez la création de votre profil pour continuer.'
+                                                          : 'Finish setting up your profile to continue.',
+                                                        ),
+                                                      ),
+                                                    );
+                                                    context.goNamed(
+                                                        RegisterWidget
+                                                            .routeName);
+                                                    return;
+                                                  }
+                                                  context.goNamedAuth(
+                                                      HomeWidget.routeName,
+                                                      context.mounted);
+                                                } catch (_) {
+                                                  if (!context.mounted) {
+                                                    return;
+                                                  }
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(
+                                                        FFLocalizations.of(
+                                                                    context)
+                                                                .languageCode ==
+                                                            'fr'
+                                                        ? 'Connexion réussie, mais le profil ne peut pas être chargé. Réessayez.'
+                                                        : 'Signed in, but your profile could not be loaded. Please retry.',
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
                                               },
                                               text: FFLocalizations.of(context)
                                                   .getText(

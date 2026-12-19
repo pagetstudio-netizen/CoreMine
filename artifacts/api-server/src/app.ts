@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
+import type { NextFunction, Request, Response } from "express";
 import router from "./routes";
 import { logger } from "./lib/logger";
 
@@ -30,5 +31,18 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
+app.use(
+  (error: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    logger.error({ err: error }, "API request failed");
+    res.status(500).json({
+      code: "internal_error",
+      message: "The server could not complete the request.",
+    });
+  },
+);
 
 export default app;

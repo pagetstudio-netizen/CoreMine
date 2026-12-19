@@ -59,6 +59,16 @@ export const authSessions = pgTable(
   }),
 );
 
+export const authLoginAttempts = pgTable("auth_login_attempts", {
+  phone: varchar("phone", { length: 32 }).primaryKey(),
+  windowStarted: timestamp("window_started", { withTimezone: true }).notNull(),
+  failedAttempts: integer("failed_attempts").default(0).notNull(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
 export const userProfiles = pgTable(
   "user",
   {

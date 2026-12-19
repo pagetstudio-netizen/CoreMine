@@ -1,8 +1,9 @@
-import type { PoolClient } from "@workspace/db";
 import type { AuthenticatedUser } from "../middlewares/auth";
 import {
+  applyBalanceDelta,
   inTransaction,
   numberArg,
+  type QueryRunner,
   requireUser,
   RpcError,
   stringArg,
@@ -21,7 +22,7 @@ function amount(value: number | null, message = "invalid_amount"): number {
   return value;
 }
 
-async function profileExists(client: PoolClient, id: string): Promise<boolean> {
+async function profileExists(client: QueryRunner, id: string): Promise<boolean> {
   const result = await client.query('SELECT 1 FROM "user" WHERE id = $1', [id]);
   return Boolean(result.rowCount);
 }
@@ -45,13 +46,28 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
     if (await profileExists(client, actor.id)) return true;
     let sponsorId: string | null = null;
     if (referralCode) {
-      const sponsor = await client.query<{ id: string }>(
-        `SELECT id FROM "user" WHERE code_invitation = $1 LIMIT 1`,
+      const sponsor = await client.query<{ id: string; code_parrain: string | null }>(
+        `SELECT id, code_parrain FROM "user" WHERE code_invitation = $1 LIMIT 1`,
         [referralCode],
       );
       sponsorId = sponsor.rows[0]?.id ?? null;
       if (!sponsorId) {
         throw new RpcError("invalid_invitation_code", 400, "22023");
+      }
+      let ancestor: string | null = sponsorId;
+      for (let level = 1; level <= 3 && ancestor; level++) {
+        await client.query(
+          `INSERT INTO parrainage (parrain_id, filleul_id, niveau)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (filleul_id, niveau) DO NOTHING`,
+          [ancestor, actor.id, level],
+        );
+        const parentResult: { rows: { parrain_id: string | null }[] } =
+          await client.query<{ parrain_id: string | null }>(
+          'SELECT parrain_id FROM "user" WHERE id = $1',
+          [ancestor],
+        );
+        ancestor = parentResult.rows[0]?.parrain_id ?? null;
       }
     }
 
@@ -67,8 +83,9 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
     await client.query(
       `INSERT INTO "user" (
         id, email, code_invitation, code_parrain, parrain_id, pays, whatsapp,
-        telephone, role, is_banned
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'user', false)`,
+        telephone, role, is_banned, revenu_auj, revenu_auj_jour
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'user', false, 0,
+        (now() AT TIME ZONE 'Africa/Lagos')::date)`,
       [
         actor.id,
         `${account.rows[0].phone}@gmail.com`,
@@ -117,30 +134,38 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
   const requestId = stringArg(args, "p_request_id");
   const rechargeAmount = amount(numberArg(args, "p_amount"), "invalid_recharge_amount");
   const network = stringArg(args, "p_reseau");
-  const paymentAccount = stringArg(args, "p_numero_compte", false)?.trim() || null;
+  let paymentAccount = stringArg(args, "p_numero_compte", false)?.trim() || null;
   if (rechargeAmount < 3000) {
     throw new RpcError("minimum_recharge_is_3000", 400, "22023");
   }
-  if (!["Online", "USDT"].includes(network ?? "")) {
+  if (!["Online", "USDT", "MTN", "Orange"].includes(network ?? "")) {
     throw new RpcError("unsupported_recharge_network", 400, "22023");
   }
   if (network === "Online" && (!paymentAccount || paymentAccount.length < 6 || paymentAccount.length > 40)) {
     throw new RpcError("valid_payment_account_required", 400, "22023");
   }
+  if (network === "MTN" || network === "Orange") {
+    paymentAccount = paymentAccount?.replace(/[\s().-]/g, "") ?? null;
+    if (!paymentAccount || !/^\+?[0-9]{6,15}$/.test(paymentAccount)) {
+      throw new RpcError("valid_deposit_number_required", 400, "22023");
+    }
+  }
   return inTransaction(async (client) => {
     const existing = await client.query<{
+      id: string;
       num: number;
       montant: number;
       reseau: string;
       numero_compte: string | null;
     }>(
-      `SELECT num, montant, reseau, numero_compte FROM recharge
-       WHERE request_id = $1 AND id = $2`,
-      [requestId, actor.id],
+      `SELECT id, num, montant, reseau, numero_compte FROM recharge
+       WHERE request_id = $1`,
+      [requestId],
     );
     if (existing.rows[0]) {
       const row = existing.rows[0];
       if (
+        row.id !== actor.id ||
         row.montant !== rechargeAmount ||
         row.reseau !== network ||
         row.numero_compte !== paymentAccount
@@ -223,10 +248,7 @@ async function requestWithdrawal(args: Args, user: AuthenticatedUser | undefined
     }
     const fee = Math.round(withdrawalAmount * 0.1);
     const net = withdrawalAmount - fee;
-    await client.query('UPDATE "user" SET solde = $1 WHERE id = $2', [
-      balance - withdrawalAmount,
-      actor.id,
-    ]);
+    await applyBalanceDelta(client, actor.id, -withdrawalAmount);
     const inserted = await client.query<{ num: number }>(
       `INSERT INTO retrait
          (id, montant, methode, adresse, type, traitement, termine, rejete,
@@ -301,10 +323,11 @@ async function purchaseProduct(args: Args, user: AuthenticatedUser | undefined) 
     if (balance < product.montant) {
       throw new RpcError("solde_insuffisant", 400, "P0001");
     }
+    await applyBalanceDelta(client, actor.id, -product.montant);
     await client.query(
-      `UPDATE "user" SET solde = $1, tt_machine = coalesce(tt_machine, 0) + $2,
-       has_purchased_product = true WHERE id = $3`,
-      [balance - product.montant, product.montant, actor.id],
+      `UPDATE "user" SET tt_machine = coalesce(tt_machine, 0) + $1,
+       has_purchased_product = true WHERE id = $2`,
+      [product.montant, actor.id],
     );
     const inserted = await client.query<{ num: number }>(
       `INSERT INTO produit_user
@@ -355,29 +378,19 @@ async function claimProductIncome(args: Args, user: AuthenticatedUser | undefine
     const reward = Number(position.revenu);
     const profileResult = await client.query<{
       code_parrain: string | null;
-      revenu_auj_jour: string | null;
     }>(
-      'SELECT code_parrain, revenu_auj_jour FROM "user" WHERE id = $1 FOR UPDATE',
+      'SELECT code_parrain FROM "user" WHERE id = $1 FOR UPDATE',
       [actor.id],
     );
     const profile = profileResult.rows[0];
     if (!profile) throw new RpcError("profile_not_found", 404, "P0002");
-    const localDay = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Africa/Lagos",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
+    await applyBalanceDelta(client, actor.id, reward);
     await client.query(
-      `UPDATE "user" SET
-         solde = coalesce(solde,0) + $1,
-         tt_revenu = coalesce(tt_revenu,0) + $1,
-         revenu_auj = CASE WHEN revenu_auj_jour = $2 THEN coalesce(revenu_auj,0) + $1 ELSE $1 END,
-         revenu_auj_jour = $2,
-         revenu_hash = coalesce(revenu_hash,0) + $1,
-         tt_revenucumule = coalesce(tt_revenucumule,0) + $1
-       WHERE id = $3`,
-      [reward, localDay, actor.id],
+      `UPDATE "user" SET tt_revenu = coalesce(tt_revenu,0) + $1,
+       revenu_hash = coalesce(revenu_hash,0) + $1,
+       tt_revenucumule = coalesce(tt_revenucumule,0) + $1
+       WHERE id = $2`,
+      [reward, actor.id],
     );
     if (position.temps <= 1) {
       await client.query("DELETE FROM produit_user WHERE num = $1", [positionNum]);
@@ -401,15 +414,13 @@ async function claimProductIncome(args: Args, user: AuthenticatedUser | undefine
       if (!sponsor) break;
       const share = reward * (level === 1 ? 0.2 : level === 2 ? 0.03 : 0.02);
       const benefitColumn = `benef_lv${level}`;
+      await applyBalanceDelta(client, sponsor.id, share);
       await client.query(
-        `UPDATE "user" SET solde = coalesce(solde,0) + $1,
-          ${benefitColumn} = coalesce(${benefitColumn},0) + $1,
+        `UPDATE "user" SET ${benefitColumn} = coalesce(${benefitColumn},0) + $1,
           "TT_benefice" = coalesce("TT_benefice",0) + $1,
-          tt_revenucumule = coalesce(tt_revenucumule,0) + $1,
-          revenu_auj = CASE WHEN revenu_auj_jour = $2 THEN coalesce(revenu_auj,0) + $1 ELSE $1 END,
-          revenu_auj_jour = $2
-         WHERE id = $3`,
-        [share, localDay, sponsor.id],
+          tt_revenucumule = coalesce(tt_revenucumule,0) + $1
+         WHERE id = $2`,
+        [share, sponsor.id],
       );
       referralCode = sponsor.code_parrain;
     }
@@ -457,10 +468,11 @@ async function purchaseAutoInvestment(args: Args, user: AuthenticatedUser | unde
     if (balance < investmentAmount) throw new RpcError("solde_insuffisant", 400, "P0001");
     const totalReturn = investmentAmount * Number(plan.rendement);
     const profit = totalReturn - investmentAmount;
+    await applyBalanceDelta(client, actor.id, -investmentAmount);
     await client.query(
-      `UPDATE "user" SET solde = $1, valeur_minage = coalesce(valeur_minage,0) + $2
-       WHERE id = $3`,
-      [balance - investmentAmount, investmentAmount, actor.id],
+      `UPDATE "user" SET valeur_minage = coalesce(valeur_minage,0) + $1
+       WHERE id = $2`,
+      [investmentAmount, actor.id],
     );
     const inserted = await client.query<{ num: number }>(
       `INSERT INTO auto_user
@@ -478,25 +490,43 @@ async function claimDailyBonus(args: Args, user: AuthenticatedUser | undefined) 
   const actor = requireUser(user);
   const claimedAmount = amount(numberArg(args, "p_amount"), "daily_reward_amount_mismatch");
   return inTransaction(async (client) => {
-    const current = await client.query<{ jours: number }>(
-      `SELECT jours FROM bonus_jour ORDER BY created_at DESC, id DESC LIMIT 1`,
+    const current = await client.query<{
+      already_claimed: boolean;
+      streak_day: number;
+    }>(
+      `SELECT
+         bonus_claimed_on = (now() AT TIME ZONE 'Africa/Lagos')::date AS already_claimed,
+         CASE
+           WHEN bonus_claimed_on = (now() AT TIME ZONE 'Africa/Lagos')::date - 1
+             AND bonus_streak_day BETWEEN 1 AND 7
+           THEN CASE WHEN bonus_streak_day = 7 THEN 1 ELSE bonus_streak_day + 1 END
+           ELSE 1
+         END AS streak_day
+       FROM "user" WHERE id = $1 FOR UPDATE`,
+      [actor.id],
     );
-    if (!current.rows[0]) throw new RpcError("daily_reward_unavailable", 404, "P0002");
-    const day = Math.max(1, Math.min(7, Number(current.rows[0].jours)));
+    if (!current.rows[0]) throw new RpcError("profile_not_found", 404, "P0002");
+    if (current.rows[0].already_claimed) {
+      throw new RpcError("daily_reward_already_claimed", 400, "P0001");
+    }
+    const day = Number(current.rows[0].streak_day);
     const reward = [10, 20, 50, 80, 150, 200, 500][day - 1];
     if (claimedAmount !== reward) {
       throw new RpcError("daily_reward_amount_mismatch", 400, "22023");
     }
-    const updated = await client.query(
-      `UPDATE "user" SET solde = coalesce(solde,0) + $1,
-       "bonus_reçu" = true, bonus_claimed_on = current_date
-       WHERE id = $2 AND bonus_claimed_on IS DISTINCT FROM current_date
+    const claimed = await client.query(
+      `UPDATE "user" SET "bonus_reçu" = true,
+       bonus_claimed_on = (now() AT TIME ZONE 'Africa/Lagos')::date,
+       bonus_streak_day = $2
+       WHERE id = $1
+         AND bonus_claimed_on IS DISTINCT FROM (now() AT TIME ZONE 'Africa/Lagos')::date
        RETURNING id`,
-      [reward, actor.id],
+      [actor.id, day],
     );
-    if (!updated.rowCount) {
+    if (!claimed.rowCount) {
       throw new RpcError("daily_reward_already_claimed", 400, "P0001");
     }
+    await applyBalanceDelta(client, actor.id, reward);
     return reward;
   });
 }
@@ -513,10 +543,11 @@ async function spinLottery(_args: Args, user: AuthenticatedUser | undefined) {
     if (points < 1) throw new RpcError("not_enough_lottery_points", 400, "P0001");
     const roll = Math.floor(Math.random() * 100);
     const reward = roll < 35 ? 500 : roll < 45 ? 2500 : roll < 65 ? 1500 : roll < 95 ? 800 : 4000;
-    await client.query(
-      'UPDATE "user" SET solde = coalesce(solde,0) + $1, point_lotterie = $2 WHERE id = $3',
-      [reward, points - 1, actor.id],
-    );
+    await applyBalanceDelta(client, actor.id, reward);
+    await client.query('UPDATE "user" SET point_lotterie = $1 WHERE id = $2', [
+      points - 1,
+      actor.id,
+    ]);
     return reward;
   });
 }
@@ -555,10 +586,14 @@ export const walletRpcHandlers: Record<string, RpcHandler> = {
     const actor = requireUser(user);
     const { pool } = await import("@workspace/db");
     const result = await pool.query<{ count: string }>(
-      `SELECT count(*)::text AS count
-       FROM "user" invitee
-       WHERE invitee.parrain_id = $1
-         AND EXISTS (SELECT 1 FROM produit_user p WHERE p.id = invitee.id)`,
+      `SELECT count(DISTINCT referral.filleul_id)::text AS count
+       FROM parrainage referral
+       JOIN "user" invitee ON invitee.id = referral.filleul_id
+       WHERE referral.parrain_id = $1 AND referral.niveau = 1
+         AND EXISTS (
+           SELECT 1 FROM produit_user p
+           WHERE p.id = referral.filleul_id AND p.expires_at > now()
+         )`,
       [actor.id],
     );
     return Number(result.rows[0]?.count ?? 0);

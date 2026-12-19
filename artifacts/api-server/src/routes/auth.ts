@@ -141,6 +141,14 @@ router.post("/auth/v1/token", async (req, res, next) => {
         authError(res, 400, "Invalid login credentials", "invalid_credentials");
         return;
       }
+      const lockResult = await pool.query<{ locked_until: Date | null }>(
+        "SELECT locked_until FROM auth_login_attempts WHERE phone = $1",
+        [phone],
+      );
+      if (lockResult.rows[0]?.locked_until && lockResult.rows[0].locked_until > new Date()) {
+        authError(res, 429, "Too many login attempts. Try again later.", "too_many_requests");
+        return;
+      }
       const result = await pool.query<
         AuthAccount & { password_hash: string; is_banned: boolean | null }
       >(
@@ -156,9 +164,36 @@ router.post("/auth/v1/token", async (req, res, next) => {
         account.is_banned ||
         !(await verifyPassword(password, account.password_hash))
       ) {
-        authError(res, 400, "Invalid login credentials", "invalid_credentials");
+        const attempt = await pool.query<{ locked_until: Date | null }>(
+          `INSERT INTO auth_login_attempts
+             (phone, window_started, failed_attempts, locked_until, updated_at)
+           VALUES ($1, now(), 1, NULL, now())
+           ON CONFLICT (phone) DO UPDATE SET
+             window_started = CASE
+               WHEN auth_login_attempts.window_started <= now() - interval '15 minutes'
+               THEN now() ELSE auth_login_attempts.window_started END,
+             failed_attempts = CASE
+               WHEN auth_login_attempts.window_started <= now() - interval '15 minutes'
+               THEN 1 ELSE auth_login_attempts.failed_attempts + 1 END,
+             locked_until = CASE
+               WHEN (CASE
+                 WHEN auth_login_attempts.window_started <= now() - interval '15 minutes'
+                 THEN 1 ELSE auth_login_attempts.failed_attempts + 1
+               END) >= 5 THEN now() + interval '15 minutes'
+               ELSE NULL END,
+             updated_at = now()
+           RETURNING locked_until`,
+          [phone],
+        );
+        const locked = attempt.rows[0]?.locked_until;
+        if (locked && locked > new Date()) {
+          authError(res, 429, "Too many login attempts. Try again later.", "too_many_requests");
+        } else {
+          authError(res, 400, "Invalid login credentials", "invalid_credentials");
+        }
         return;
       }
+      await pool.query("DELETE FROM auth_login_attempts WHERE phone = $1", [phone]);
       await pool.query("UPDATE auth_accounts SET updated_at = now() WHERE id = $1", [
         account.id,
       ]);

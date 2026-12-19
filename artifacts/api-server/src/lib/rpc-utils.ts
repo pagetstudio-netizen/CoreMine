@@ -118,6 +118,29 @@ export async function recordAdminAction(
   );
 }
 
+export async function applyBalanceDelta(
+  client: QueryRunner,
+  userId: string,
+  delta: number,
+  allowNegative = false,
+): Promise<number | null> {
+  const result = await client.query<{ solde: number }>(
+    `UPDATE "user" SET
+       solde = coalesce(solde, 0) + $2,
+       revenu_auj = CASE
+         WHEN revenu_auj_jour = (now() AT TIME ZONE 'Africa/Lagos')::date
+           THEN coalesce(revenu_auj, 0)
+         ELSE 0
+       END + greatest($2, 0),
+       revenu_auj_jour = (now() AT TIME ZONE 'Africa/Lagos')::date
+     WHERE id = $1
+       AND ($3::boolean OR coalesce(solde, 0) + $2 >= 0)
+     RETURNING solde`,
+    [userId, delta, allowNegative],
+  );
+  return result.rows[0]?.solde ?? null;
+}
+
 export function stringArg(
   args: Record<string, unknown>,
   key: string,
