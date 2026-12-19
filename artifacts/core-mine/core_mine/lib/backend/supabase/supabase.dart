@@ -16,12 +16,17 @@ class SupaFlow {
   final _supabase = Supabase.instance.client;
   static SupabaseClient get client => instance._supabase;
 
+  static const _useSupabaseBackend =
+      bool.fromEnvironment('USE_SUPABASE_BACKEND', defaultValue: false);
+
   static Future initialize() => Supabase.initialize(
-        url: _kSupabaseUrl,
+        url: _useSupabaseBackend
+            ? _kSupabaseUrl
+            : Uri.base.resolve('/api').toString(),
         headers: {
           'X-Client-Info': 'flutterflow',
         },
-        anonKey: _kSupabaseAnonKey,
+        anonKey: _useSupabaseBackend ? _kSupabaseAnonKey : 'coremine-replit',
         debug: false,
         authOptions:
             FlutterAuthClientOptions(authFlowType: AuthFlowType.implicit),
