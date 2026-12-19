@@ -22,6 +22,7 @@ class MobileDepositRequest {
     required int? amount,
     required String number,
     required String network,
+    String? countryIso,
     required Future<dynamic> Function(Map<String, dynamic>) send,
   }) async {
     if (_sending) return false;
@@ -31,14 +32,20 @@ class MobileDepositRequest {
     if (amount == null || amount < minimum) {
       throw FormatException('Le montant minimum de dépôt est de $minimum FCFA.');
     }
-    if (!isValidDepositNumber(number)) {
+    final isPPay = network.trim() == 'PPay';
+    if (!isPPay && !isValidDepositNumber(number)) {
       throw const FormatException('Saisis un numéro de dépôt valide.');
+    }
+    if (isPPay &&
+        !const {'TG', 'BJ', 'CI', 'CM'}.contains(countryIso?.toUpperCase())) {
+      throw const FormatException('Sélectionne un pays PPay disponible.');
     }
     if (network.trim().isEmpty || network.length > 80) {
       throw const FormatException('Réseau de dépôt invalide.');
     }
-    final account = normalizeDepositNumber(number);
-    final fingerprint = '$amount|$account|$network';
+    final account = isPPay ? '' : normalizeDepositNumber(number);
+    final country = isPPay ? countryIso!.toUpperCase() : '';
+    final fingerprint = '$amount|$account|$network|$country';
     if (_fingerprint != fingerprint) {
       _fingerprint = fingerprint;
       _requestId = const Uuid().v4();
@@ -49,7 +56,8 @@ class MobileDepositRequest {
         'p_request_id': _requestId,
         'p_amount': amount,
         'p_reseau': network,
-        'p_numero_compte': account,
+        'p_numero_compte': isPPay ? null : account,
+        if (isPPay) 'p_country_iso': country,
       });
       if (result is! num) {
         throw StateError('La demande de recharge n’a pas été confirmée.');

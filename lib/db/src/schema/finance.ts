@@ -43,6 +43,16 @@ export const recharge = pgTable(
     rejete: boolean("rejete").default(false),
     requestId: uuid("request_id"),
     requestVersion: smallint("request_version").default(1).notNull(),
+    ppayCountryIso: text("ppay_country_iso"),
+    ppayMerchantOrderNo: text("ppay_merchant_order_no"),
+    ppayProviderOrderId: text("ppay_provider_order_id"),
+    ppayState: smallint("ppay_state"),
+    ppayPayDataType: text("ppay_pay_data_type"),
+    ppayPayData: text("ppay_pay_data"),
+    ppayChannelOrderNo: text("ppay_channel_order_no"),
+    ppayErrorMessage: text("ppay_error_message"),
+    ppaySubmittedAt: timestamp("ppay_submitted_at", { withTimezone: true }),
+    ppayCheckedAt: timestamp("ppay_checked_at", { withTimezone: true }),
     adminReviewedBy: uuid("admin_reviewed_by").references(
       () => authAccounts.id,
       { onDelete: "set null" },
@@ -52,6 +62,9 @@ export const recharge = pgTable(
   (table) => ({
     requestUnique: uniqueIndex("recharge_request_id_unique").on(
       table.requestId,
+    ),
+    ppayMerchantOrderUnique: uniqueIndex("recharge_ppay_merchant_order_unique").on(
+      table.ppayMerchantOrderNo,
     ),
     ownerIdx: index("recharge_owner_created_idx").on(table.id, table.createdAt),
   }),
@@ -77,6 +90,15 @@ export const retrait = pgTable(
     frais: integer("frais"),
     montantNet: integer("montant_net"),
     soldeReserve: boolean("solde_reserve").default(false).notNull(),
+    ppayCountryIso: text("ppay_country_iso"),
+    ppayMerchantOrderNo: text("ppay_merchant_order_no"),
+    ppayProviderOrderId: text("ppay_provider_order_id"),
+    ppayState: smallint("ppay_state"),
+    ppayChannelOrderNo: text("ppay_channel_order_no"),
+    ppayVoucher: text("ppay_voucher"),
+    ppayErrorMessage: text("ppay_error_message"),
+    ppaySubmittedAt: timestamp("ppay_submitted_at", { withTimezone: true }),
+    ppayCheckedAt: timestamp("ppay_checked_at", { withTimezone: true }),
     adminReviewedBy: uuid("admin_reviewed_by").references(
       () => authAccounts.id,
       { onDelete: "set null" },
@@ -86,6 +108,9 @@ export const retrait = pgTable(
   (table) => ({
     requestUnique: uniqueIndex("retrait_request_id_unique").on(
       table.requestId,
+    ),
+    ppayMerchantOrderUnique: uniqueIndex("retrait_ppay_merchant_order_unique").on(
+      table.ppayMerchantOrderNo,
     ),
     ownerIdx: index("retrait_owner_created_idx").on(table.id, table.createdAt),
   }),

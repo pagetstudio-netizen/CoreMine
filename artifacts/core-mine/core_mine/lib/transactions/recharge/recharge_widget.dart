@@ -2,15 +2,18 @@ import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart' hide Container, Image;
 import '/flutter_flow/html_asset_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '/app_state.dart';
 import '/backend/supabase/supabase.dart';
+import '/custom_code/country_payment_directory.dart';
+import '/notifications/pays/pays_widget.dart';
 import 'recharge_model.dart';
-import 'deposit_method_links.dart';
 import 'mobile_deposit_request.dart';
 import '/custom_code/platform_financial_settings.dart';
 export 'recharge_model.dart';
@@ -32,6 +35,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
   final _depositRequest = MobileDepositRequest();
   bool _submittingDeposit = false;
   int? _minimumDepositAmount;
+  Map<String, dynamic>? _registeredCountry;
+  Map<String, dynamic>? _latestPPayDeposit;
+  Timer? _depositStatusTimer;
 
   @override
   void initState() {
@@ -40,13 +46,16 @@ class _RechargeWidgetState extends State<RechargeWidget> {
 
     _model.textController ??= TextEditingController();
     _model.textFieldFocusNode ??= FocusNode();
-    _model.accountNumberController ??= TextEditingController();
-    _model.accountNumberFocusNode ??= FocusNode();
 
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {
           _model.textController?.text = '16500';
         }));
     _loadMinimumDeposit();
+    _loadRegistrationCountry();
+    _depositStatusTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _loadLatestPPayDeposit(),
+    );
   }
 
   Future<int?> _loadMinimumDeposit() async {
@@ -61,16 +70,89 @@ class _RechargeWidgetState extends State<RechargeWidget> {
     }
   }
 
+  Future<void> _loadRegistrationCountry() async {
+    try {
+      final result =
+          await SupaFlow.client.rpc('current_user_country_settings');
+      if (result is! Map) return;
+      final country = Map<String, dynamic>.from(result);
+      _registeredCountry = country;
+      FFAppState().pays = country['indicatif']?.toString() ?? '';
+      FFAppState().paysNom = country['nom']?.toString() ?? '';
+      if (mounted) setState(() {});
+      await _loadLatestPPayDeposit();
+    } catch (_) {
+      if (mounted) {
+        _showDepositMessage('Impossible de charger le pays de votre inscription.');
+      }
+    }
+  }
+
+  Future<void> _loadLatestPPayDeposit() async {
+    try {
+      final result = await SupaFlow.client.rpc('my_ppay_deposit_status');
+      if (!mounted) return;
+      setState(() {
+        _latestPPayDeposit =
+            result is Map ? Map<String, dynamic>.from(result) : null;
+      });
+    } catch (_) {
+      // The request itself remains available if status polling is temporarily down.
+    }
+  }
+
+  String _registeredCountryIso() =>
+      _registeredCountry?['code_iso']?.toString().toUpperCase() ?? '';
+
+  String _selectedCountryLabel() {
+    final name = _registeredCountry?['nom']?.toString() ?? '';
+    final symbol = _registeredCountry?['currency_symbol']?.toString() ?? '';
+    if (name.isEmpty) return 'Chargement du pays…';
+    return symbol.isEmpty ? name : '$name · $symbol';
+  }
+
+  Future<void> _openCountryPicker() async {
+    if (_registeredCountry == null) {
+      await _loadRegistrationCountry();
+      if (_registeredCountry == null || !mounted) return;
+    }
+    final registeredCode = CountryPaymentDirectory.callingCodeDigits(
+      _registeredCountry?['indicatif']?.toString(),
+    );
+    FFAppState().pays = _registeredCountry?['indicatif']?.toString() ?? '';
+    FFAppState().paysNom = _registeredCountry?['nom']?.toString() ?? '';
+    await showModalBottomSheet<void>(
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      enableDrag: false,
+      context: context,
+      builder: (modalContext) => Padding(
+        padding: MediaQuery.viewInsetsOf(modalContext),
+        child: const SizedBox(height: 400, child: PaysWidget()),
+      ),
+    );
+    if (!mounted) return;
+    final selectedCode =
+        CountryPaymentDirectory.callingCodeDigits(FFAppState().pays);
+    if (selectedCode != registeredCode) {
+      FFAppState().pays = _registeredCountry?['indicatif']?.toString() ?? '';
+      FFAppState().paysNom = _registeredCountry?['nom']?.toString() ?? '';
+      _showDepositMessage(
+        'Utilisez le pays sélectionné lors de votre inscription.',
+      );
+    }
+    setState(() {});
+  }
+
   @override
   void dispose() {
+    _depositStatusTimer?.cancel();
     _model.dispose();
 
     super.dispose();
   }
 
-  Future<void> _selectMobileOperator(
-    Map<String, dynamic> operator,
-  ) async {
+  Future<void> _submitPpayDeposit() async {
     final minimum = await _loadMinimumDeposit();
     if (minimum == null) {
       _showDepositMessage('Impossible de charger le minimum de dépôt.');
@@ -81,76 +163,29 @@ class _RechargeWidgetState extends State<RechargeWidget> {
       _showDepositMessage('Le montant minimum de dépôt est de $minimum FCFA.');
       return;
     }
-    final number =
-        normalizeDepositNumber(_model.accountNumberController?.text ?? '');
-    if (!isValidDepositNumber(number)) {
-      _showDepositMessage(
-          'Saisis un numéro de dépôt valide avant de continuer.');
-      _model.accountNumberFocusNode?.requestFocus();
+    final countryIso = _registeredCountryIso();
+    if (countryIso.isEmpty) {
+      _showDepositMessage('Impossible de déterminer le pays de votre inscription.');
       return;
     }
-    final network = operator['reseau']?.toString().trim() ?? '';
-    if (network.isEmpty) return;
-    final destination = operator['numero_depot']?.toString().trim() ?? '';
-    final paymentLink = operator['lien_paiement']?.toString().trim() ?? '';
-    final currency = operator['currency_symbol']?.toString().trim() ?? '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Recharge avec $network'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Montant : $amount ${currency.isEmpty ? 'FCFA' : currency}'),
-            const SizedBox(height: 10),
-            Text(
-              destination.isNotEmpty
-                  ? 'Envoie le paiement au numéro $destination.'
-                  : paymentLink.isNotEmpty
-                      ? 'Utilise le lien de paiement pour envoyer le montant indiqué.'
-                      : 'Aucun moyen de paiement n’a été configuré. Contacte le service client avant de payer.',
-            ),
-            if (paymentLink.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () => _openPaymentLink(paymentLink),
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Ouvrir le lien de paiement'),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: destination.isEmpty && paymentLink.isEmpty
-                ? null
-                : () => Navigator.pop(dialogContext, true),
-            child: const Text('J’ai effectué le paiement'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
     setState(() => _submittingDeposit = true);
     try {
-      await _depositRequest.submit(
+      final saved = await _depositRequest.submit(
         amount: amount,
-        number: number,
-        network: network,
+        number: '',
+        network: 'PPay',
+        countryIso: countryIso,
         send: (params) => SupaFlow.client.rpc(
           'request_recharge',
           params: params,
         ),
       );
+      if (!saved) return;
       _depositRequest.clearRequest();
+      await _loadLatestPPayDeposit();
       if (mounted) {
         _showDepositMessage(
-          'Demande de recharge envoyée. Elle sera vérifiée par l’administration.',
+          'Demande envoyée. L’administration la transmettra à PPay.',
         );
       }
     } catch (error) {
@@ -158,11 +193,11 @@ class _RechargeWidgetState extends State<RechargeWidget> {
       final currentMinimum = errorText.contains('minimum_recharge_not_met')
           ? await _loadMinimumDeposit()
           : null;
-      final message = errorText.contains('unsupported_recharge_network')
-          ? 'Cet opérateur n’est plus disponible dans votre pays.'
+      final message = errorText.contains('deposit_country_must_match_registration')
+          ? 'Utilisez le pays sélectionné lors de votre inscription.'
           : currentMinimum != null
               ? 'Le montant minimum de dépôt est de $currentMinimum FCFA.'
-              : 'Impossible d’envoyer la demande de recharge. Réessaie.';
+              : 'Impossible d’envoyer la demande de dépôt. Réessaie.';
       _showDepositMessage(message);
     } finally {
       if (mounted) setState(() => _submittingDeposit = false);
@@ -184,21 +219,57 @@ class _RechargeWidgetState extends State<RechargeWidget> {
     );
   }
 
-  Future<void> _openUsdtDeposit() async {
-    final minimum = await _loadMinimumDeposit();
-    if (minimum == null) {
-      _showDepositMessage('Impossible de charger le minimum de dépôt.');
-      return;
-    }
-    final amount = int.tryParse(_model.textController?.text.trim() ?? '');
-    if (amount == null || amount < minimum) {
-      _showDepositMessage('Le montant minimum de dépôt est de $minimum FCFA.');
-      return;
-    }
-    context.pushNamed(
-      'usdt',
-      queryParameters:
-          {'montant': serializeParam(amount, ParamType.int)}.withoutNulls,
+  String _depositStatusLabel() {
+    final status = _latestPPayDeposit?['client_status']?.toString();
+    return switch (status) {
+      'paid' => 'Paiement confirmé',
+      'failed' => 'Paiement échoué',
+      'processing' => 'Paiement en cours de traitement',
+      _ => 'En attente de paiement',
+    };
+  }
+
+  Widget _ppayDepositStatusCard() {
+    final deposit = _latestPPayDeposit;
+    if (deposit == null) return const SizedBox.shrink();
+    final payData = deposit['ppay_pay_data']?.toString() ?? '';
+    final uri = Uri.tryParse(payData);
+    final canOpenPayment = uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        payData.isNotEmpty;
+    final ref = deposit['ppay_provider_order_id']?.toString() ??
+        deposit['ppay_merchant_order_no']?.toString() ??
+        'En attente d’envoi par l’administration';
+    return Card(
+      color: const Color(0xB014181B),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _depositStatusLabel(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Référence PPay : $ref',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            if (canOpenPayment) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _openPaymentLink(payData),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Ouvrir le paiement PPay'),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -545,48 +616,43 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                               Padding(
                                 padding: EdgeInsetsDirectional.fromSTEB(
                                     0.0, 16.0, 0.0, 0.0),
-                                child: TextFormField(
-                                  controller: _model.accountNumberController,
-                                  focusNode: _model.accountNumberFocusNode,
-                                  keyboardType: TextInputType.phone,
-                                  textInputAction: TextInputAction.done,
-                                  maxLength: 40,
-                                  style: const TextStyle(color: Colors.white),
-                                  decoration: InputDecoration(
-                                    labelText: FFLocalizations.of(context)
-                                        .getText('acntnum1'),
-                                    hintText: FFLocalizations.of(context)
-                                        .getText('acntnum2'),
-                                    hintStyle: TextStyle(
-                                      color: FlutterFlowTheme.of(context)
-                                          .secondaryText,
+                                child: InkWell(
+                                  onTap: _openCountryPicker,
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 16,
                                     ),
-                                    helperText: FFLocalizations.of(context)
-                                        .getText('acntnum4'),
-                                    helperStyle: TextStyle(
-                                      color: FlutterFlowTheme.of(context)
-                                          .secondaryText,
-                                    ),
-                                    counterText: '',
-                                    filled: true,
-                                    fillColor: Color(0x6914181B),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderSide: BorderSide(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x6914181B),
+                                      border: Border.all(
                                         color: FlutterFlowTheme.of(context)
                                             .secondaryText,
                                       ),
-                                      borderRadius: BorderRadius.circular(10.0),
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderSide: BorderSide(
-                                        color: FlutterFlowTheme.of(context)
-                                            .secondaryText,
-                                        width: 1.0,
-                                      ),
-                                      borderRadius: BorderRadius.circular(10.0),
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10.0),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.public,
+                                          color: Colors.white70,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            _selectedCountryLabel(),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.keyboard_arrow_down,
+                                          color: Colors.white70,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),

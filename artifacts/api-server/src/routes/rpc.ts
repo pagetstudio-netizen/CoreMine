@@ -5,12 +5,14 @@ import { walletRpcHandlers } from "../lib/rpc-wallet";
 import { adminRpcHandlers } from "../lib/rpc-admin";
 import { communityRpcHandlers } from "../lib/rpc-community";
 import { catalogRpcHandlers } from "../lib/rpc-catalog";
+import { ppayAdminRpcHandlers } from "../lib/rpc-ppay";
 
 const rpcHandlers = {
   ...walletRpcHandlers,
   ...adminRpcHandlers,
   ...communityRpcHandlers,
   ...catalogRpcHandlers,
+  ...ppayAdminRpcHandlers,
 };
 
 const router: IRouter = Router();

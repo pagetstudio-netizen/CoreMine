@@ -516,8 +516,12 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const status = stringArg(args, "p_status") ?? "";
       const search = stringArg(args, "p_search", false)?.trim() || null;
       const result = await client.query(
-        `SELECT r.num, r.created_at, r.id, u.email, r.montant, r.numero_compte,
-          r.reseau, r.traitement, r.termine, r.rejete
+        `SELECT r.num, r.created_at, r.id, u.email, u.pays,
+          r.montant, r.numero_compte, r.reseau, r.traitement, r.termine, r.rejete,
+          r.ppay_country_iso, r.ppay_merchant_order_no, r.ppay_provider_order_id,
+          r.ppay_state, r.ppay_pay_data_type, r.ppay_pay_data,
+          r.ppay_channel_order_no, r.ppay_error_message, r.ppay_submitted_at,
+          r.ppay_checked_at
          FROM recharge r LEFT JOIN "user" u ON u.id = r.id
          WHERE CASE $1
            WHEN 'pending' THEN r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
@@ -538,8 +542,12 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const actor = await requireAdmin(client, user, true);
       const num = positiveInteger(args, "p_num");
       const approve = booleanArg(args, "p_approve");
-      const request = await client.query<{ id: string; montant: number; termine: boolean; rejete: boolean }>(
-        "SELECT id, montant, termine, rejete FROM recharge WHERE num = $1 FOR UPDATE",
+      const request = await client.query<{
+        id: string; montant: number; termine: boolean; rejete: boolean;
+        ppay_merchant_order_no: string | null; ppay_state: number | null;
+      }>(
+        `SELECT id, montant, termine, rejete, ppay_merchant_order_no, ppay_state
+         FROM recharge WHERE num = $1 FOR UPDATE`,
         [num],
       );
       const row = request.rows[0];
@@ -567,8 +575,12 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const status = stringArg(args, "p_status") ?? "";
       const search = stringArg(args, "p_search", false)?.trim() || null;
       const result = await client.query(
-        `SELECT r.num, r.created_at, r.id, u.email, r.montant, r.methode,
-          r.adresse, r.traitement, r.termine, r.rejete, r.frais, r.montant_net
+        `SELECT r.num, r.created_at, r.id, u.email, u.pays,
+          r.montant, r.methode, r.adresse, r.traitement, r.termine, r.rejete,
+          r.frais, r.montant_net, r.ppay_country_iso, r.ppay_merchant_order_no,
+          r.ppay_provider_order_id, r.ppay_state, r.ppay_channel_order_no,
+          r.ppay_voucher, r.ppay_error_message, r.ppay_submitted_at,
+          r.ppay_checked_at
          FROM retrait r LEFT JOIN "user" u ON u.id = r.id
          WHERE CASE $1
            WHEN 'pending' THEN r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
@@ -595,13 +607,30 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const request = await client.query<{
         id: string; montant: number; termine: boolean; rejete: boolean;
         solde_reserve: boolean;
+        ppay_merchant_order_no: string | null; ppay_state: number | null;
       }>(
-        "SELECT id, montant, termine, rejete, solde_reserve FROM retrait WHERE num = $1 FOR UPDATE",
+        `SELECT id, montant, termine, rejete, solde_reserve,
+           ppay_merchant_order_no, ppay_state
+         FROM retrait WHERE num = $1 FOR UPDATE`,
         [num],
       );
       const row = request.rows[0];
       if (!row) throw new RpcError("withdrawal_not_found", 404, "P0002");
       if (row.termine || row.rejete) throw new RpcError("withdrawal_already_reviewed", 409, "P0001");
+      if (row.ppay_merchant_order_no && action === "paid" && row.ppay_state !== 2) {
+        throw new RpcError("ppay_payout_not_confirmed", 409, "P0001");
+      }
+      if (
+        row.ppay_merchant_order_no &&
+        action === "reject" &&
+        (row.ppay_state === null ||
+          row.ppay_state === 0 ||
+          row.ppay_state === 1 ||
+          row.ppay_state === 2 ||
+          row.ppay_state === 7)
+      ) {
+        throw new RpcError("ppay_payout_still_pending", 409, "P0001");
+      }
       await client.query(
         `UPDATE retrait SET traitement = false, termine = $2, rejete = $3,
          solde_reserve = false, admin_reviewed_by = $4, admin_reviewed_at = now()

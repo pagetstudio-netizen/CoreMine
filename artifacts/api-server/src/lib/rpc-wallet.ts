@@ -10,6 +10,7 @@ import {
   stringArg,
 } from "./rpc-utils";
 import { getPlatformSettings } from "./platform-settings";
+import { ppayCountry } from "./ppay";
 
 type Args = Record<string, unknown>;
 type RpcHandler = (
@@ -215,14 +216,25 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
   const requestId = stringArg(args, "p_request_id");
   const rechargeAmount = amount(numberArg(args, "p_amount"), "invalid_recharge_amount");
   const network = stringArg(args, "p_reseau");
+  const selectedCountryIso = stringArg(args, "p_country_iso", false)
+    ?.trim()
+    .toUpperCase() || null;
   let paymentAccount = stringArg(args, "p_numero_compte", false)?.trim() || null;
   if (!network || network.length > 80) {
     throw new RpcError("unsupported_recharge_network", 400, "22023");
   }
+  if (network === "PPay") {
+    try {
+      ppayCountry(selectedCountryIso);
+    } catch {
+      throw new RpcError("unsupported_recharge_country", 400, "22023");
+    }
+    paymentAccount = null;
+  }
   if (network === "Online" && (!paymentAccount || paymentAccount.length < 6 || paymentAccount.length > 40)) {
     throw new RpcError("valid_payment_account_required", 400, "22023");
   }
-  if (network !== "Online" && network !== "USDT") {
+  if (network !== "Online" && network !== "USDT" && network !== "PPay") {
     paymentAccount = paymentAccount?.replace(/[\s().-]/g, "") ?? null;
     if (!paymentAccount || !/^\+?[0-9]{6,15}$/.test(paymentAccount)) {
       throw new RpcError("valid_deposit_number_required", 400, "22023");
@@ -232,9 +244,26 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
     if (
       network !== "Online" &&
       network !== "USDT" &&
+      network !== "PPay" &&
       !(await countrySupportsOperator(client, actor.id, network))
     ) {
       throw new RpcError("unsupported_recharge_network", 400, "22023");
+    }
+    if (network === "PPay") {
+      const country = await client.query<{ code_iso: string | null }>(
+        `SELECT country.code_iso
+         FROM "user" AS profile
+         JOIN pays AS country ON country.indicatif = profile.pays
+         WHERE profile.id = $1 AND country.disponibilite IS TRUE
+         LIMIT 1`,
+        [actor.id],
+      );
+      if (
+        !country.rows[0]?.code_iso ||
+        country.rows[0].code_iso.toUpperCase() !== selectedCountryIso
+      ) {
+        throw new RpcError("deposit_country_must_match_registration", 400, "22023");
+      }
     }
     const existing = await client.query<{
       id: string;
@@ -266,13 +295,48 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
     const inserted = await client.query<{ num: number }>(
       `INSERT INTO recharge
          (id, type, montant, numero_compte, reseau, traitement, termine,
-          rejete, request_id, request_version)
-       VALUES ($1, 'Recharge', $2, $3, $4, true, false, false, $5, 2)
+          rejete, request_id, request_version, ppay_country_iso)
+       VALUES ($1, 'Recharge', $2, $3, $4, true, false, false, $5, 3, $6)
        RETURNING num`,
-      [actor.id, rechargeAmount, paymentAccount, network, requestId],
+      [
+        actor.id,
+        rechargeAmount,
+        paymentAccount,
+        network,
+        requestId,
+        network === "PPay" ? selectedCountryIso : null,
+      ],
     );
     return inserted.rows[0].num;
   });
+}
+
+async function myPPayDepositStatus(
+  _args: Args,
+  user: AuthenticatedUser | undefined,
+) {
+  const actor = requireUser(user);
+  const result = await pool.query(
+    `SELECT num, created_at, montant, ppay_country_iso,
+       ppay_merchant_order_no, ppay_provider_order_id, ppay_state,
+       ppay_pay_data_type, ppay_pay_data, ppay_channel_order_no,
+       ppay_error_message, ppay_submitted_at,
+       CASE
+         WHEN ppay_state IN (0, 1)
+           AND ppay_submitted_at <= now() - interval '30 minutes'
+           THEN 'failed'
+         WHEN ppay_state = 2 THEN 'paid'
+         WHEN ppay_state IN (3, 4, 5, 6) THEN 'failed'
+         WHEN ppay_state = 7 THEN 'processing'
+         ELSE 'pending'
+       END AS client_status
+     FROM recharge
+     WHERE id = $1 AND reseau = 'PPay'
+     ORDER BY created_at DESC, num DESC
+     LIMIT 1`,
+    [actor.id],
+  );
+  return result.rows[0] ?? null;
 }
 
 async function withdrawalsEnabled(): Promise<boolean> {
@@ -722,6 +786,7 @@ async function spinLottery(_args: Args, user: AuthenticatedUser | undefined) {
 export const walletRpcHandlers: Record<string, RpcHandler> = {
   initialize_profile: initializeProfile,
   request_recharge: requestRecharge,
+  my_ppay_deposit_status: myPPayDepositStatus,
   request_withdrawal: requestWithdrawal,
   link_bankcard: linkBankcard,
   purchase_product: purchaseProduct,
