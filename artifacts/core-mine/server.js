@@ -4,13 +4,17 @@
  * Aucune dépendance npm externe requise.
  */
 
-const http = require("node:http");
-const fs = require("node:fs");
-const path = require("node:path");
-const zlib = require("node:zlib");
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const CANDIDATE_WEB_ROOTS = [
   path.resolve(__dirname, "public"),
+  path.resolve(__dirname, "dist", "public"),
   path.resolve(__dirname, "core_mine", "build", "web"),
 ];
 

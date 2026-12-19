@@ -4,7 +4,7 @@ Application Flutter CoreMine exécutée en aperçu web sur Replit, sans modifica
 
 ## Run & Operate
 
-- Workflow principal : `artifacts/core-mine: web` (`pnpm --filter @workspace/core-mine run dev`) — sert le build Flutter web (`artifacts/core-mine/core_mine/build/web`) sur le port `PORT` via `artifacts/core-mine/flutter-scripts/serve_web.py`.
+- Workflow principal : `artifacts/core-mine: web` (`pnpm --filter @workspace/core-mine run dev`) — sert le build Flutter Web sur le port `PORT` via le serveur Node.js `artifacts/core-mine/server.js`.
 - Réinstaller les dépendances Flutter : `cd artifacts/core-mine/core_mine && flutter pub get`
 - Recompiler la version web après modification Dart : `cd artifacts/core-mine/core_mine && taskset -c 0 flutter build web --release --no-web-resources-cdn --pwa-strategy=none`
 - Build de production : `pnpm --filter @workspace/core-mine run build` (compile Flutter web et copie le résultat dans `artifacts/core-mine/dist/public`).
@@ -13,7 +13,8 @@ Application Flutter CoreMine exécutée en aperçu web sur Replit, sans modifica
 
 - Flutter 3.32.0 (Dart 3.8.0) via dépendance système Nix `flutter`
 - Backend & Auth : projet Supabase externe déjà configuré dans le client Flutter (ne pas remplacer ni migrer)
-- Serveur web de prévisualisation : Python 3 (`artifacts/core-mine/flutter-scripts/serve_web.py`) avec support des routes GoRouter
+- Serveur web de prévisualisation : Node.js (`artifacts/core-mine/server.js`) avec support des routes GoRouter
+- Préparer un paquet déployable sur Plesk : `pnpm --filter @workspace/core-mine run build:plesk` (archive dans `generated-artifacts/coremine-plesk.zip`)
 
 ## Where things live
 
