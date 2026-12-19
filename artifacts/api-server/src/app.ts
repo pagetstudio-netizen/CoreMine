@@ -4,8 +4,18 @@ import pinoHttp from "pino-http";
 import type { NextFunction, Request, Response } from "express";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import {
+  apiIpRateLimit,
+  blockBannedIp,
+} from "./middlewares/traffic-security";
 
 const app: Express = express();
+
+const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? "1");
+if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) {
+  throw new Error("TRUST_PROXY_HOPS must be an integer from 0 to 5");
+}
+app.set("trust proxy", trustProxyHops);
 
 app.use(
   pinoHttp({
@@ -26,11 +36,67 @@ app.use(
     },
   }),
 );
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 
-app.use("/api", router);
+function allowedOrigins(): Set<string> {
+  const candidates = [
+    ...(process.env.CORS_ALLOWED_ORIGINS?.split(",") ?? []),
+    ...(process.env.REPLIT_DOMAINS?.split(",") ?? []),
+    process.env.REPLIT_DEV_DOMAIN ?? "",
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://localhost:22226",
+    "http://127.0.0.1:22226",
+  ];
+  const origins = new Set<string>();
+  for (const candidate of candidates) {
+    const value = candidate.trim();
+    if (!value) continue;
+    try {
+      const url = new URL(value.includes("://") ? value : `https://${value}`);
+      origins.add(url.origin);
+    } catch {
+      logger.warn({ origin: value }, "Ignoring invalid CORS origin");
+    }
+  }
+  return origins;
+}
+
+const corsOrigins = allowedOrigins();
+app.use(
+  cors({
+    origin(origin, callback) {
+      callback(null, !origin || corsOrigins.has(origin));
+    },
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Accept",
+      "Authorization",
+      "Content-Type",
+      "Range",
+      "apikey",
+      "prefer",
+      "x-client-info",
+      "x-supabase-api-version",
+    ],
+    maxAge: 600,
+  }),
+);
+
+app.use(
+  "/api",
+  apiIpRateLimit,
+  blockBannedIp,
+  express.json({ limit: "64kb" }),
+  express.urlencoded({ extended: false, limit: "64kb" }),
+  router,
+);
 app.use(
   (error: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) {

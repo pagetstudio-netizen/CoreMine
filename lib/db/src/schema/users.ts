@@ -69,6 +69,52 @@ export const authLoginAttempts = pgTable("auth_login_attempts", {
     .notNull(),
 });
 
+export const authAccountIps = pgTable(
+  "auth_account_ips",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authAccounts.id, { onDelete: "cascade" }),
+    ipAddress: text("ip_address").notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    accountIpUnique: uniqueIndex("auth_account_ips_user_ip_unique").on(
+      table.userId,
+      table.ipAddress,
+    ),
+    recentIpIdx: index("auth_account_ips_recent_idx").on(
+      table.userId,
+      table.lastSeenAt,
+    ),
+  }),
+);
+
+export const authIpBlocks = pgTable(
+  "auth_ip_blocks",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authAccounts.id, { onDelete: "cascade" }),
+    ipAddress: text("ip_address").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    accountIpUnique: uniqueIndex("auth_ip_blocks_user_ip_unique").on(
+      table.userId,
+      table.ipAddress,
+    ),
+    ipIdx: index("auth_ip_blocks_ip_idx").on(table.ipAddress),
+  }),
+);
+
 export const userProfiles = pgTable(
   "user",
   {

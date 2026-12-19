@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { pool } from "@workspace/db";
 import { optionalAuth } from "../middlewares/auth";
+import { accountRateLimit } from "../middlewares/traffic-security";
 
 interface TableDefinition {
   sqlName: string;
@@ -147,8 +148,7 @@ const tableDefinitions: Record<string, TableDefinition> = {
       "parrainage_id", "parrain_id", "filleul_id", "niveau", "email",
       "telephone", "tt_recharge", "date_inscription",
     ],
-    access: "owner",
-    ownerColumn: "parrain_id",
+    access: "hidden",
   },
 };
 
@@ -281,6 +281,7 @@ function sendPostgrestError(res: Response, error: unknown): void {
 
 const router: IRouter = Router();
 router.use(optionalAuth);
+router.use(accountRateLimit);
 
 router.get("/rest/v1/:table", async (req, res, next) => {
   try {

@@ -225,7 +225,7 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       if (!["user", "promoter", "admin"].includes(role)) {
         throw new RpcError("invalid_role_change", 400, "22023");
       }
-      if (userId === actor.id && role !== "admin") {
+      if (userId === actor.id && role !== actor.role) {
         throw new RpcError("cannot_change_own_admin_role", 403, "42501");
       }
       await client.query("SELECT id FROM \"user\" WHERE id = $1 FOR UPDATE", [userId]);
@@ -343,12 +343,39 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const actor = await requireAdmin(client, user, true);
       const userId = stringArg(args, "p_user_id") ?? "";
       const banned = booleanArg(args, "p_banned");
+      if (banned && userId === actor.id) {
+        throw new RpcError("cannot_ban_own_account", 403, "42501");
+      }
       const result = await client.query(
         'UPDATE "user" SET is_banned = $2 WHERE id = $1 RETURNING id',
         [userId, banned],
       );
       if (!result.rowCount) throw new RpcError("user_not_found", 404, "P0002");
-      await recordAdminAction(client, actor.id, userId, banned ? "user_banned" : "user_unbanned");
+      let blockedIpCount = 0;
+      if (banned) {
+        const blocked = await client.query(
+          `INSERT INTO auth_ip_blocks (user_id, ip_address)
+           SELECT user_id, ip_address FROM auth_account_ips
+           WHERE user_id = $1
+           ON CONFLICT (user_id, ip_address) DO NOTHING`,
+          [userId],
+        );
+        blockedIpCount = blocked.rowCount ?? 0;
+        await client.query(
+          `UPDATE auth_sessions SET revoked_at = now()
+           WHERE account_id = $1 AND revoked_at IS NULL`,
+          [userId],
+        );
+      } else {
+        await client.query("DELETE FROM auth_ip_blocks WHERE user_id = $1", [userId]);
+      }
+      await recordAdminAction(
+        client,
+        actor.id,
+        userId,
+        banned ? "user_banned" : "user_unbanned",
+        { blocked_ip_count: blockedIpCount },
+      );
       return true;
     }),
   admin_set_user_password: async (args, user) =>

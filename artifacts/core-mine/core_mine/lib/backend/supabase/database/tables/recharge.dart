@@ -46,4 +46,15 @@ class RechargeRow extends SupabaseDataRow {
 
   int? get requestVersion => getField<int>('request_version');
   set requestVersion(int? value) => setField<int>('request_version', value);
+
+  String? get ppayCountryIso => getField<String>('ppay_country_iso');
+  String? get ppayMerchantOrderNo => getField<String>('ppay_merchant_order_no');
+  String? get ppayProviderOrderId => getField<String>('ppay_provider_order_id');
+  int? get ppayState => getField<int>('ppay_state');
+  String? get ppayPayDataType => getField<String>('ppay_pay_data_type');
+  String? get ppayPayData => getField<String>('ppay_pay_data');
+  String? get ppayChannelOrderNo => getField<String>('ppay_channel_order_no');
+  String? get ppayErrorMessage => getField<String>('ppay_error_message');
+  DateTime? get ppaySubmittedAt => getField<DateTime>('ppay_submitted_at');
+  DateTime? get ppayCheckedAt => getField<DateTime>('ppay_checked_at');
 }

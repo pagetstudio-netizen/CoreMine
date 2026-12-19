@@ -229,6 +229,13 @@ async function sendWithdrawal(row: PPayTransactionRow, num: number) {
   if (!phone || !accountNo || !accountName || !operator) {
     throw new RpcError("ppay_withdrawal_account_incomplete", 400, "22023");
   }
+  if (
+    iso === "CI" &&
+    operator.toLowerCase().includes("wave") &&
+    !/^7\d{8}$/.test(digits(accountNo))
+  ) {
+    throw new RpcError("ppay_civ_wave_account_invalid", 400, "22023");
+  }
   let accountCode: string;
   try {
     accountCode = ppayPayoutAccountCode(iso, operator);
@@ -312,6 +319,12 @@ async function submitOrder(args: Args, user: AuthenticatedUser | undefined) {
     if (error instanceof RpcError) throw error;
     const message =
       error instanceof Error ? error.message : "ppay_provider_request_failed";
+    await pool.query(
+      `UPDATE ${kind === "deposit" ? "recharge" : "retrait"}
+       SET ppay_error_message = $2, ppay_checked_at = now()
+       WHERE num = $1 AND ppay_merchant_order_no IS NOT NULL`,
+      [num, message.slice(0, 500)],
+    );
     throw new RpcError(message, 502, "P0001");
   }
 }
@@ -352,7 +365,9 @@ async function countryBalances(
 ) {
   await requireAdmin(pool, user, true);
   const configured = new Map(
-    ppayConfiguredCountries().map((country) => [country.iso, country.configured]),
+    ppayConfiguredCountries().map(
+      (country): [string, boolean] => [country.iso, country.configured],
+    ),
   );
   const result = await pool.query<{
     code_iso: string;

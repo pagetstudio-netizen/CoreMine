@@ -10,7 +10,12 @@ import {
   stringArg,
 } from "./rpc-utils";
 import { getPlatformSettings } from "./platform-settings";
-import { ppayCountry } from "./ppay";
+import {
+  ppayCountry,
+  ppayCredentials,
+  ppayProviderState,
+  ppayRequest,
+} from "./ppay";
 
 type Args = Record<string, unknown>;
 type RpcHandler = (
@@ -271,8 +276,9 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
       montant: number;
       reseau: string;
       numero_compte: string | null;
+      ppay_country_iso: string | null;
     }>(
-      `SELECT id, num, montant, reseau, numero_compte FROM recharge
+      `SELECT id, num, montant, reseau, numero_compte, ppay_country_iso FROM recharge
        WHERE request_id = $1`,
       [requestId],
     );
@@ -282,7 +288,9 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
         row.id !== actor.id ||
         row.montant !== rechargeAmount ||
         row.reseau !== network ||
-        row.numero_compte !== paymentAccount
+        row.numero_compte !== paymentAccount ||
+        (network === "PPay" &&
+          row.ppay_country_iso !== selectedCountryIso)
       ) {
         throw new RpcError("request_id_reused_with_different_data", 400, "22023");
       }
@@ -316,13 +324,71 @@ async function myPPayDepositStatus(
   user: AuthenticatedUser | undefined,
 ) {
   const actor = requireUser(user);
-  const result = await pool.query(
+  let result = await pool.query<{
+    num: number;
+    ppay_country_iso: string | null;
+    ppay_merchant_order_no: string | null;
+    ppay_state: number | null;
+    ppay_submitted_at: Date | null;
+    ppay_checked_at: Date | null;
+  }>(
+    `SELECT num, ppay_country_iso, ppay_merchant_order_no, ppay_state,
+       ppay_submitted_at, ppay_checked_at
+     FROM recharge
+     WHERE id = $1 AND reseau = 'PPay'
+     ORDER BY created_at DESC, num DESC
+     LIMIT 1`,
+    [actor.id],
+  );
+  const latest = result.rows[0];
+  const isOldPending =
+    latest?.ppay_submitted_at &&
+    latest.ppay_submitted_at.getTime() <= Date.now() - 30 * 60 * 1000 &&
+    (latest.ppay_state === null ||
+      latest.ppay_state === 0 ||
+      latest.ppay_state === 1);
+  const checkedRecently =
+    latest?.ppay_checked_at &&
+    latest.ppay_checked_at.getTime() > Date.now() - 60 * 1000;
+  if (
+    latest &&
+    isOldPending &&
+    !checkedRecently &&
+    latest.ppay_country_iso &&
+    latest.ppay_merchant_order_no
+  ) {
+    try {
+      const credentials = ppayCredentials(latest.ppay_country_iso);
+      const provider = await ppayRequest(credentials, "/api/pay/query", {
+        mchOrderNo: latest.ppay_merchant_order_no,
+      });
+      const state = provider.data ? ppayProviderState(provider.data) : null;
+      await pool.query(
+        `UPDATE recharge SET
+           ppay_state = coalesce($2, ppay_state),
+           ppay_provider_order_id = coalesce($3, ppay_provider_order_id),
+           ppay_error_message = coalesce($4, ppay_error_message),
+           ppay_checked_at = now()
+         WHERE num = $1 AND id = $5`,
+        [
+          latest.num,
+          state,
+          provider.data?.payOrderId ?? null,
+          provider.data?.errMsg ?? null,
+          actor.id,
+        ],
+      );
+    } catch {
+      // Show the expired client status even when a provider check is unavailable.
+    }
+  }
+  result = await pool.query(
     `SELECT num, created_at, montant, ppay_country_iso,
        ppay_merchant_order_no, ppay_provider_order_id, ppay_state,
        ppay_pay_data_type, ppay_pay_data, ppay_channel_order_no,
        ppay_error_message, ppay_submitted_at,
        CASE
-         WHEN ppay_state IN (0, 1)
+         WHEN (ppay_state IS NULL OR ppay_state IN (0, 1))
            AND ppay_submitted_at <= now() - interval '30 minutes'
            THEN 'failed'
          WHEN ppay_state = 2 THEN 'paid'

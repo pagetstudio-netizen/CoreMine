@@ -16,6 +16,11 @@ import {
   verifyPassword,
 } from "../lib/security";
 import { optionalAuth, requireAuth } from "../middlewares/auth";
+import {
+  authIpRateLimit,
+  clientIp,
+  rememberAccountIp,
+} from "../middlewares/traffic-security";
 
 const router: IRouter = Router();
 const accessLifetime = 15 * 60;
@@ -102,7 +107,7 @@ async function getAccountFromRequest(req: Request): Promise<AuthAccount | null> 
   return result.rows[0] ?? null;
 }
 
-router.post("/auth/v1/signup", async (req, res, next) => {
+router.post("/auth/v1/signup", authIpRateLimit, async (req, res, next) => {
   const phone = phoneFromEmail(req.body?.email);
   const password = req.body?.password;
   if (!phone || typeof password !== "string" || password.length < 6) {
@@ -118,6 +123,7 @@ router.post("/auth/v1/signup", async (req, res, next) => {
       [phone, passwordHash],
     );
     const account = result.rows[0];
+    await rememberAccountIp(account.id, clientIp(req));
     res.status(200).json({
       ...await createSession(account),
       user: authUser(account, new Date()),
@@ -131,7 +137,7 @@ router.post("/auth/v1/signup", async (req, res, next) => {
   }
 });
 
-router.post("/auth/v1/token", async (req, res, next) => {
+router.post("/auth/v1/token", authIpRateLimit, async (req, res, next) => {
   const grantType = req.query.grant_type;
   try {
     if (grantType === "password") {
@@ -193,6 +199,7 @@ router.post("/auth/v1/token", async (req, res, next) => {
         }
         return;
       }
+      await rememberAccountIp(account.id, clientIp(req));
       await pool.query("DELETE FROM auth_login_attempts WHERE phone = $1", [phone]);
       await pool.query("UPDATE auth_accounts SET updated_at = now() WHERE id = $1", [
         account.id,

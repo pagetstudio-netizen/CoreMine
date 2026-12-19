@@ -55,4 +55,14 @@ class RetraitRow extends SupabaseDataRow {
 
   bool? get soldeReserve => getField<bool>('solde_reserve');
   set soldeReserve(bool? value) => setField<bool>('solde_reserve', value);
+
+  String? get ppayCountryIso => getField<String>('ppay_country_iso');
+  String? get ppayMerchantOrderNo => getField<String>('ppay_merchant_order_no');
+  String? get ppayProviderOrderId => getField<String>('ppay_provider_order_id');
+  int? get ppayState => getField<int>('ppay_state');
+  String? get ppayChannelOrderNo => getField<String>('ppay_channel_order_no');
+  String? get ppayVoucher => getField<String>('ppay_voucher');
+  String? get ppayErrorMessage => getField<String>('ppay_error_message');
+  DateTime? get ppaySubmittedAt => getField<DateTime>('ppay_submitted_at');
+  DateTime? get ppayCheckedAt => getField<DateTime>('ppay_checked_at');
 }

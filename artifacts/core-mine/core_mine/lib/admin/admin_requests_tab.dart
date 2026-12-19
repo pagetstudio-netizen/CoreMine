@@ -20,11 +20,24 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
   late Future<List<RechargeRow>> _pending;
   late Future<List<RechargeRow>> _approved;
   late Future<List<RechargeRow>> _rejected;
+  late Future<List<Map<String, dynamic>>> _ppayBalances;
 
   @override
   void initState() {
     super.initState();
     _reload();
+    _ppayBalances = _loadPPayBalances();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadPPayBalances() async {
+    final result = await SupaFlow.client.rpc('admin_ppay_country_balances');
+    return (result as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+  }
+
+  void _refreshPPayBalances() {
+    setState(() => _ppayBalances = _loadPPayBalances());
   }
 
   Future<List<RechargeRow>> _load(String status) async {
@@ -85,6 +98,30 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
     }
   }
 
+  Future<void> _ppayAction(RechargeRow row, {required bool query}) async {
+    try {
+      final result = await SupaFlow.client.rpc(
+        query ? 'admin_ppay_query_order' : 'admin_ppay_submit_order',
+        params: {'p_type': 'deposit', 'p_num': row.num},
+      );
+      _reload();
+      widget.onChanged();
+      final data = result is Map ? Map<String, dynamic>.from(result) : {};
+      _message(
+        query
+            ? 'Statut PPay : ${_ppayStatus(data['status']?.toString())}.'
+            : 'Dépôt envoyé à PPay. Référence : ${data['provider_order_id'] ?? data['merchant_order_no'] ?? 'en attente'}.',
+      );
+    } catch (error) {
+      final text = error.toString();
+      _message(text.contains('ppay_credentials_missing')
+          ? 'Identifiants PPay manquants pour ce pays.'
+          : text.contains('ppay_order_already_created')
+              ? 'La demande existe déjà chez PPay. Consultez son statut.'
+              : 'Action PPay impossible. Vérifiez la configuration et réessayez.');
+    }
+  }
+
   void _message(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -107,6 +144,78 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
         'approved' => const Color(0xFF24744D),
         _ => const Color(0xFFB54745),
       };
+
+  String _ppayStatus(String? status) => switch (status) {
+        'paid' || '2' => 'payé',
+        'failed' || '3' || '4' || '5' || '6' => 'échoué',
+        'processing' || '7' => 'en traitement',
+        'pending' || '0' || '1' => 'en attente',
+        _ => 'inconnu',
+      };
+
+  Widget _ppayBalancesCard() => FutureBuilder<List<Map<String, dynamic>>>(
+        future: _ppayBalances,
+        builder: (context, snapshot) {
+          final rows = snapshot.data ?? const <Map<String, dynamic>>[];
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Soldes PPay par pays',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Actualiser les soldes PPay',
+                        onPressed: _refreshPPayBalances,
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
+                  if (snapshot.connectionState == ConnectionState.waiting &&
+                      rows.isEmpty)
+                    const LinearProgressIndicator()
+                  else if (snapshot.hasError)
+                    const Text('Solde PPay indisponible. Vérifiez les identifiants.')
+                  else if (rows.isEmpty)
+                    const Text('Aucun pays PPay configuré dans la base.')
+                  else
+                    for (final row in rows)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                row['country_name']?.toString() ??
+                                    row['country_iso']?.toString() ??
+                                    'Pays',
+                              ),
+                            ),
+                            Text(
+                              row['status'] == 'available'
+                                  ? 'Entrée ${row['collection_balance']} ${row['currency_symbol'] ?? ''} · Sortie ${row['payout_balance']} ${row['currency_symbol'] ?? ''}'
+                                  : row['status'] == 'not_configured'
+                                      ? 'Identifiants non configurés'
+                                      : 'PPay indisponible',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
 
   Widget _list(Future<List<RechargeRow>> future, String status) =>
       FutureBuilder<List<RechargeRow>>(
@@ -202,6 +311,15 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                           ),
                           const SizedBox(height: 10),
                           Text('Réseau : ${row.reseau ?? '—'}'),
+                          if (row.reseau == 'PPay') ...[
+                            const SizedBox(height: 8),
+                            Text('Pays PPay : ${row.ppayCountryIso ?? row.getField<String>('pays') ?? '—'}'),
+                            Text('Référence site : ${row.ppayMerchantOrderNo ?? 'pas encore envoyée'}'),
+                            Text('Référence fournisseur : ${row.ppayProviderOrderId ?? '—'}'),
+                            Text('Statut fournisseur : ${_ppayStatus(row.ppayState?.toString())}'),
+                            if (row.ppayErrorMessage?.isNotEmpty == true)
+                              Text('Détail PPay : ${row.ppayErrorMessage}'),
+                          ],
                           const SizedBox(height: 10),
                           Text(
                             'Compte : ${row.numeroCompte?.isNotEmpty == true ? row.numeroCompte : 'non fourni'}',
@@ -231,6 +349,22 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                               spacing: 10,
                               runSpacing: 10,
                               children: [
+                                if (row.reseau == 'PPay' &&
+                                    row.ppayMerchantOrderNo == null)
+                                  FilledButton.icon(
+                                    onPressed: () =>
+                                        _ppayAction(row, query: false),
+                                    icon: const Icon(Icons.send),
+                                    label: const Text('Envoyer à PPay'),
+                                  ),
+                                if (row.reseau == 'PPay' &&
+                                    row.ppayMerchantOrderNo != null)
+                                  OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _ppayAction(row, query: true),
+                                    icon: const Icon(Icons.sync),
+                                    label: const Text('Vérifier le statut PPay'),
+                                  ),
                                 FilledButton.icon(
                                   onPressed: () => _decide(row, true),
                                   icon: const Icon(Icons.check),
@@ -260,6 +394,7 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
         length: 3,
         child: Column(
           children: [
+            _ppayBalancesCard(),
             AdminTransactionSearch(onSearch: (value) {
               _search = value;
               _reload();
@@ -415,6 +550,38 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
     }
   }
 
+  Future<void> _ppayAction(RetraitRow row, {required bool query}) async {
+    try {
+      final result = await SupaFlow.client.rpc(
+        query ? 'admin_ppay_query_order' : 'admin_ppay_submit_order',
+        params: {'p_type': 'withdrawal', 'p_num': row.num},
+      );
+      _reload();
+      widget.onChanged();
+      final data = result is Map ? Map<String, dynamic>.from(result) : {};
+      _message(
+        query
+            ? 'Statut PPay : ${_ppayStatus(data['status']?.toString())}.'
+            : 'Retrait envoyé à PPay. Référence : ${data['provider_order_id'] ?? data['merchant_order_no'] ?? 'en attente'}.',
+      );
+    } catch (error) {
+      final text = error.toString();
+      _message(text.contains('ppay_credentials_missing')
+          ? 'Identifiants PPay manquants pour ce pays.'
+          : text.contains('ppay_order_already_created')
+              ? 'La demande existe déjà chez PPay. Consultez son statut.'
+              : 'Action PPay impossible. Vérifiez le compte de retrait et la configuration.');
+    }
+  }
+
+  String _ppayStatus(String? status) => switch (status) {
+        'paid' || '2' => 'payé',
+        'failed' || '3' || '4' || '5' || '6' => 'échoué',
+        'processing' || '7' => 'en traitement',
+        'pending' || '0' || '1' => 'en attente',
+        _ => 'inconnu',
+      };
+
   void _message(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -535,6 +702,15 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                           ),
                           const SizedBox(height: 10),
                           Text('Méthode : ${row.methode ?? '—'}'),
+                          if (row.ppayMerchantOrderNo != null) ...[
+                            const SizedBox(height: 8),
+                            Text('Pays PPay : ${row.ppayCountryIso ?? '—'}'),
+                            Text('Référence site : ${row.ppayMerchantOrderNo}'),
+                            Text('Référence fournisseur : ${row.ppayProviderOrderId ?? '—'}'),
+                            Text('Statut fournisseur : ${_ppayStatus(row.ppayState?.toString())}'),
+                            if (row.ppayErrorMessage?.isNotEmpty == true)
+                              Text('Détail PPay : ${row.ppayErrorMessage}'),
+                          ],
                           const SizedBox(height: 10),
                           Text('Adresse : ${row.adresse ?? '—'}'),
                           const SizedBox(height: 10),
@@ -564,15 +740,35 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                               spacing: 10,
                               runSpacing: 10,
                               children: [
+                                if (row.ppayMerchantOrderNo == null)
+                                  FilledButton.icon(
+                                    onPressed: reserved
+                                        ? () => _ppayAction(row, query: false)
+                                        : null,
+                                    icon: const Icon(Icons.send),
+                                    label: const Text('Envoyer à PPay'),
+                                  )
+                                else
+                                  OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _ppayAction(row, query: true),
+                                    icon: const Icon(Icons.sync),
+                                    label: const Text('Vérifier le statut PPay'),
+                                  ),
                                 FilledButton.icon(
-                                  onPressed: reserved
+                                  onPressed: reserved &&
+                                          (row.ppayMerchantOrderNo == null ||
+                                              row.ppayState == 2)
                                       ? () => _decide(row, 'paid')
                                       : null,
                                   icon: const Icon(Icons.check),
                                   label: const Text('Confirmer le paiement'),
                                 ),
                                 OutlinedButton.icon(
-                                  onPressed: reserved
+                                  onPressed: reserved &&
+                                          (row.ppayMerchantOrderNo == null ||
+                                              row.ppayState == 3 ||
+                                              row.ppayState == 4)
                                       ? () => _decide(row, 'reject')
                                       : null,
                                   icon: const Icon(Icons.close),

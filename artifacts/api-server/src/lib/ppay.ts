@@ -162,7 +162,11 @@ export async function ppayRequest(
   const code = Number(body.code);
   const data = parseData(body.data);
   const sign = typeof body.sign === "string" ? body.sign : undefined;
-  if (data && !verifyPPaySignature(data as PPayFields, credentials.privateKey, sign)) {
+  if (
+    data &&
+    Object.keys(data).length > 0 &&
+    !verifyPPaySignature(data as PPayFields, credentials.privateKey, sign)
+  ) {
     throw new Error("ppay_invalid_provider_signature");
   }
   if (!Number.isInteger(code)) throw new Error("ppay_invalid_provider_response");
@@ -190,25 +194,23 @@ export function ppayPayoutAccountCode(
   countryIso: string,
   operator: string,
 ): string {
+  const country = countryIso.trim().toUpperCase();
   const normalized = operator.trim().toLowerCase();
-  if (countryIso === "CI" && normalized.includes("wave")) return "6";
-  if (countryIso === "BJ") return "Bank";
-  if (countryIso === "CM") {
+  if (country === "CI" && normalized.includes("wave")) return "6";
+  if (country === "BJ") return "Bank";
+  if (country === "CM") {
     if (normalized.includes("orange")) return "ORANGE";
     if (normalized.includes("mtn")) return "MTN";
     throw new Error("ppay_operator_mapping_missing");
   }
-  if (countryIso === "TG") {
-    const key = normalized.includes("flooz")
-      ? "PPAY_TG_PAYOUT_CODE_FLOOZ"
-      : normalized.includes("t-money") ||
-          normalized.includes("tmoney") ||
-          normalized.includes("yas")
-        ? "PPAY_TG_PAYOUT_CODE_T_MONEY"
-        : null;
-    const code = key ? process.env[key]?.trim() : "";
-    if (!code) throw new Error("ppay_togo_payout_mapping_missing");
-    return code;
+  if (country === "TG") {
+    const isSupportedTogoWallet =
+      normalized.includes("flooz") ||
+      normalized.includes("t-money") ||
+      normalized.includes("tmoney") ||
+      normalized.includes("yas");
+    if (isSupportedTogoWallet) return "bank";
+    throw new Error("ppay_operator_mapping_missing");
   }
   throw new Error("ppay_operator_mapping_missing");
 }

@@ -58,9 +58,7 @@ async function handleCallback(
   }
   const table = kind === "payin" ? "recharge" : "retrait";
   const amountCheck =
-    kind === "payin"
-      ? "montant * 100 = $3"
-      : "coalesce(montant_net, montant) * 100 = $3";
+    kind === "payin" ? "montant * 100 = $3" : "coalesce(montant_net, montant) * 100 = $3";
   const providerId =
     kind === "payin"
       ? typeof fields.payOrderId === "string"
@@ -76,7 +74,7 @@ async function handleCallback(
     typeof fields.errMsg === "string" ? fields.errMsg.slice(0, 500) : null;
 
   const result =
-    kind === "withdrawal"
+    kind === "payout"
       ? await pool.query(
           `UPDATE ${table} SET
              ppay_provider_order_id = coalesce($4, ppay_provider_order_id),

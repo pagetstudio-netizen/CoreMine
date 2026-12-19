@@ -1,15 +1,12 @@
 import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
-import '/flutter_flow/flutter_flow_widgets.dart';
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart' hide Container, Image;
 import '/flutter_flow/html_asset_image.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '/app_state.dart';
 import '/backend/supabase/supabase.dart';
 import '/custom_code/country_payment_directory.dart';
 import '/notifications/pays/pays_widget.dart';
@@ -948,47 +945,40 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                               Padding(
                                 padding: EdgeInsetsDirectional.fromSTEB(
                                     0.0, 35.0, 0.0, 0.0),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.max,
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                child: Column(
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        FFLocalizations.of(context).getText(
-                                          'rho0vv8z' /* Veillez choisir une méthode de... */,
-                                        ),
-                                        style: FlutterFlowTheme.of(context)
-                                            .bodyMedium
-                                            .override(
-                                              font: GoogleFonts.inter(
-                                                fontWeight: FontWeight.w500,
-                                                fontStyle:
-                                                    FlutterFlowTheme.of(context)
-                                                        .bodyMedium
-                                                        .fontStyle,
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                        onPressed: _submittingDeposit ||
+                                                _registeredCountry == null
+                                            ? null
+                                            : _submitPpayDeposit,
+                                        icon: _submittingDeposit
+                                            ? const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons.account_balance_wallet,
                                               ),
-                                              color:
-                                                  FlutterFlowTheme.of(context)
-                                                      .secondaryText,
-                                              fontSize: 13.0,
-                                              letterSpacing: 0.0,
-                                              fontWeight: FontWeight.w500,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .bodyMedium
-                                                      .fontStyle,
-                                            ),
+                                        label: Text(
+                                          _submittingDeposit
+                                              ? 'Envoi…'
+                                              : 'Demander un dépôt',
+                                        ),
                                       ),
                                     ),
+                                    if (_latestPPayDeposit != null) ...[
+                                      const SizedBox(height: 12),
+                                      _ppayDepositStatusCard(),
+                                    ],
                                   ],
                                 ),
-                              ),
-                              DepositMethodLinks(
-                                onSelected: _submittingDeposit
-                                    ? (_) {}
-                                    : _selectMobileOperator,
-                                onCryptoSelected: _openUsdtDeposit,
                               ),
                             ],
                           ),

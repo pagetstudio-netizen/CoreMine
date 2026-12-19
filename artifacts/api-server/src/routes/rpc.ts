@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { optionalAuth } from "../middlewares/auth";
+import { accountRateLimit } from "../middlewares/traffic-security";
 import { RpcError } from "../lib/rpc-utils";
 import { walletRpcHandlers } from "../lib/rpc-wallet";
 import { adminRpcHandlers } from "../lib/rpc-admin";
@@ -17,6 +18,7 @@ const rpcHandlers = {
 
 const router: IRouter = Router();
 router.use(optionalAuth);
+router.use(accountRateLimit);
 
 router.post("/rest/v1/rpc/:name", async (req, res, next) => {
   try {
