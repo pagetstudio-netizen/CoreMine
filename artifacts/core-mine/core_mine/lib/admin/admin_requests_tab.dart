@@ -116,9 +116,11 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
       final text = error.toString();
       _message(text.contains('ppay_credentials_missing')
           ? 'Identifiants PPay manquants pour ce pays.'
-          : text.contains('ppay_order_already_created')
-              ? 'La demande existe déjà chez PPay. Consultez son statut.'
-              : 'Action PPay impossible. Vérifiez la configuration et réessayez.');
+          : text.contains('ppay_customer_phone_invalid')
+              ? 'Le numéro d’inscription ne respecte pas le format PPay de ce pays.'
+              : text.contains('ppay_order_already_created')
+                  ? 'La demande existe déjà chez PPay. Consultez son statut.'
+                  : 'Action PPay impossible. Vérifiez la configuration et réessayez.');
     }
   }
 

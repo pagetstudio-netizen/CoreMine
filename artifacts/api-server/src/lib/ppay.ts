@@ -37,6 +37,24 @@ export function ppayCountry(iso: string | null | undefined): PPayCountry {
   return country;
 }
 
+export function ppayCustomerPhone(
+  iso: string,
+  value: string | null | undefined,
+): string {
+  const country = ppayCountry(iso);
+  const phone = value?.replace(/\D/g, "") ?? "";
+  const valid = {
+    TG: /^\d{8}$/.test(phone),
+    BJ: /^01\d{8}$/.test(phone),
+    CI: /^0\d{9}$/.test(phone),
+    CM: /^(?:[1-9]\d{8}|0\d{9})$/.test(phone),
+  }[country.iso];
+  if (!valid) {
+    throw new Error(`ppay_customer_phone_invalid_${country.iso.toLowerCase()}`);
+  }
+  return phone;
+}
+
 export function ppayCredentials(iso: string): PPayCredentials {
   const country = ppayCountry(iso);
   const prefix = `PPAY_${country.iso}_`;

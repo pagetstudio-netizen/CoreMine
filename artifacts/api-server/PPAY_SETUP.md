@@ -18,6 +18,24 @@ distinct pour chacun. Ajouter les trois valeurs PPay comme secrets du serveur :
 Ces secrets doivent être configurés séparément dans Replit et dans les variables
 d’environnement du processus Node.js sur Plesk.
 
+## Numéro client pour le pay-in
+
+Le serveur envoie le numéro utilisé à l’inscription (`auth_accounts.phone`) dans
+`customerPhone`, sans ajouter l’indicatif. Il n’utilise pas les champs téléphone
+ou WhatsApp du profil pour cet appel. Le format local est vérifié avant d’envoyer
+la demande :
+
+| Pays | Format exigé par PPay |
+| --- | --- |
+| Togo | 8 chiffres |
+| Bénin | 10 chiffres commençant par `01` |
+| Côte d’Ivoire | 10 chiffres commençant par `0` |
+| Cameroun | 9 chiffres sans `0` initial, ou 10 chiffres commençant par `0` |
+
+Pour la Côte d’Ivoire, `extParam` reçoit également le numéro d’inscription,
+conformément au choix de configuration demandé. PPay peut s’en servir comme
+compte de paiement.
+
 ## Notifications et retraits Togo
 
 - `PPAY_NOTIFY_BASE_URL` est l’origine publique du serveur API, sans `/api` à

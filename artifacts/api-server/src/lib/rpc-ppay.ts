@@ -10,6 +10,7 @@ import {
   ppayCallbackUrl,
   ppayConfiguredCountries,
   ppayCredentials,
+  ppayCustomerPhone,
   ppayMerchantOrderNo,
   ppayPayoutAccountCode,
   ppayProviderState,
@@ -179,10 +180,17 @@ async function saveProviderResponse(
 async function sendDeposit(row: PPayTransactionRow, num: number) {
   const iso = row.ppay_country_iso ?? row.country_iso ?? "";
   const credentials = ppayCredentials(iso);
-  const phone = digits(row.telephone || row.whatsapp || row.auth_phone);
-  if (!phone) throw new RpcError("ppay_customer_phone_missing", 400, "22023");
+  let phone: string;
+  try {
+    phone = ppayCustomerPhone(iso, row.auth_phone);
+  } catch {
+    throw new RpcError(
+      `ppay_customer_phone_invalid_${iso.toLowerCase()}`,
+      400,
+      "22023",
+    );
+  }
   const email = stringValue(row.email);
-  const phoneForName = phone;
   const merchantOrderNo = ppayMerchantOrderNo();
   const notifyUrl = ppayCallbackUrl("payin");
   const fields = {
@@ -195,9 +203,6 @@ async function sendDeposit(row: PPayTransactionRow, num: number) {
     ...(iso === "CI" ? { extParam: phone } : {}),
     ...(notifyUrl ? { notifyUrl } : {}),
   };
-  if (iso === "CI" && !/^0\d{9}$/.test(phoneForName)) {
-    throw new RpcError("ppay_civ_phone_must_be_10_digits", 400, "22023");
-  }
   const reserved = await pool.query(
     `UPDATE recharge SET ppay_country_iso = $2, ppay_merchant_order_no = $3,
        ppay_submitted_at = now(), ppay_error_message = NULL
