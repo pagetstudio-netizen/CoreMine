@@ -3,19 +3,19 @@ DO $test$
 DECLARE
   sponsor uuid := gen_random_uuid();
   recruit uuid := gen_random_uuid();
+  recruit_without_referral uuid := gen_random_uuid();
   session_id uuid := gen_random_uuid();
+  no_referral_session_id uuid := gen_random_uuid();
   code text := 'TEST-' || replace(gen_random_uuid()::text, '-', '');
   rejected boolean;
   result boolean;
   before_bonus real;
 BEGIN
-  INSERT INTO auth.users(id) VALUES(sponsor), (recruit);
+  INSERT INTO auth.users(id) VALUES(sponsor), (recruit), (recruit_without_referral);
   INSERT INTO public."user"(id, code_invitation, has_purchased_product, solde_bonus)
     VALUES(sponsor, code, false, 0);
-  INSERT INTO auth.sessions(id,user_id) VALUES(session_id,recruit);
-  PERFORM set_config('request.jwt.claim.sub', recruit::text, true);
-  PERFORM set_config('request.jwt.claims', jsonb_build_object(
-    'sub',recruit,'role','authenticated','session_id',session_id)::text,true);
+  INSERT INTO auth.sessions(id,user_id)
+    VALUES(session_id,recruit), (no_referral_session_id,recruit_without_referral);
   SET LOCAL ROLE anon;
   IF NOT public.is_valid_invitation_code(' ' || code || ' ') THEN
     RAISE EXCEPTION 'Code of sponsor without product rejected';
@@ -26,13 +26,33 @@ BEGIN
     RAISE EXCEPTION 'Invalid invitation accepted';
   END IF;
   RESET ROLE;
+
+  PERFORM set_config(
+    'request.jwt.claim.sub', recruit_without_referral::text, true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object(
+    'sub',recruit_without_referral,'role','authenticated',
+    'session_id',no_referral_session_id)::text,true);
   SET LOCAL ROLE authenticated;
-  rejected := false;
-  BEGIN
-    PERFORM public.initialize_profile('', 'Test', '', '');
-  EXCEPTION WHEN invalid_parameter_value THEN rejected := true;
-  END;
-  IF NOT rejected THEN RAISE EXCEPTION 'Missing referral allowed'; END IF;
+  result := public.initialize_profile('', 'Test', '', '');
+  IF result IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Profile initialization without referral failed';
+  END IF;
+  RESET ROLE;
+  IF NOT EXISTS (SELECT 1 FROM public."user"
+    WHERE id=recruit_without_referral
+      AND parrain_id IS NULL
+      AND code_parrain IS NULL) THEN
+    RAISE EXCEPTION 'Profile without referral was not saved correctly';
+  END IF;
+  IF (SELECT count(*) FROM public.gains_cm
+      WHERE id=recruit_without_referral::text) <> 5 THEN
+    RAISE EXCEPTION 'Reward levels were not initialized without referral';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', recruit::text, true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object(
+    'sub',recruit,'role','authenticated','session_id',session_id)::text,true);
+  SET LOCAL ROLE authenticated;
   rejected := false;
   BEGIN
     PERFORM public.initialize_profile('MISSING-' || code, 'Test', '', '');
@@ -64,4 +84,4 @@ BEGIN
   END IF;
 END;
 $test$;
-SELECT 'Invitation without purchase: validation, registration, referral, reward levels and idempotence passed' AS result;
+SELECT 'Optional referral: registration with and without a referral, validation, rewards and idempotence passed' AS result;

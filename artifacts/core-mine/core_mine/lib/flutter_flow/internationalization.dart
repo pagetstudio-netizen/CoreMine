@@ -163,8 +163,8 @@ final kTranslationsMap = <Map<String, Map<String, String>>>[
       'en': 'Confirm login password',
     },
     '03qlg9b0': {
-      'fr': 'Entrer le code d\'invitation',
-      'en': 'Enter the invitation code',
+      'fr': 'Code de parrainage (facultatif)',
+      'en': 'Referral code (optional)',
     },
     'w22aqcri': {
       'fr': 'Entrer le code de vérification',

@@ -8,6 +8,8 @@ const flutterWebDir = path.join(projectDir, "core_mine", "build", "web");
 const outputDir = path.join(projectDir, "dist", "plesk");
 const archiveDir = path.resolve(projectDir, "../../generated-artifacts");
 const archivePath = path.join(archiveDir, "coremine-plesk.zip");
+const migrationName = "20261219120000_optional_referral_code.sql";
+const migrationPath = path.join(projectDir, "supabase", "migrations", migrationName);
 
 if (!fs.existsSync(path.join(flutterWebDir, "index.html"))) {
   throw new Error(
@@ -17,10 +19,15 @@ if (!fs.existsSync(path.join(flutterWebDir, "index.html"))) {
 
 fs.rmSync(outputDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(outputDir, "public"), { recursive: true });
+fs.mkdirSync(path.join(outputDir, "database-migrations"), { recursive: true });
 fs.mkdirSync(archiveDir, { recursive: true });
 fs.cpSync(flutterWebDir, path.join(outputDir, "public"), { recursive: true });
 fs.copyFileSync(path.join(projectDir, "server.js"), path.join(outputDir, "server.js"));
 fs.copyFileSync(path.join(projectDir, "PLESK.md"), path.join(outputDir, "README_PLESK.md"));
+fs.copyFileSync(
+  migrationPath,
+  path.join(outputDir, "database-migrations", migrationName),
+);
 fs.writeFileSync(
   path.join(outputDir, "package.json"),
   `${JSON.stringify(

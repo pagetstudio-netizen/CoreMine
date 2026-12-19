@@ -1306,54 +1306,44 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                               return;
                                             }
 
-                                            if (invitationCode.isEmpty) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: Text(isFrench
-                                                      ? 'Un code d’invitation est obligatoire.'
-                                                      : 'An invitation code is required.'),
-                                                ),
-                                              );
-                                              return;
-                                            }
-
-                                            bool invitationIsValid;
-                                            try {
-                                              invitationIsValid =
-                                                  await SupaFlow.client.rpc(
-                                                'is_valid_invitation_code',
-                                                params: {
-                                                  'p_code': invitationCode,
-                                                },
-                                              ) as bool;
-                                            } catch (_) {
+                                            if (invitationCode.isNotEmpty) {
+                                              bool invitationIsValid;
+                                              try {
+                                                invitationIsValid =
+                                                    await SupaFlow.client.rpc(
+                                                  'is_valid_invitation_code',
+                                                  params: {
+                                                    'p_code': invitationCode,
+                                                  },
+                                                ) as bool;
+                                              } catch (_) {
+                                                if (!context.mounted) {
+                                                  return;
+                                                }
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(isFrench
+                                                        ? 'La vérification du code est indisponible. Réessayez plus tard.'
+                                                        : 'Referral code validation is unavailable. Please try again later.'),
+                                                  ),
+                                                );
+                                                return;
+                                              }
                                               if (!context.mounted) {
                                                 return;
                                               }
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: Text(isFrench
-                                                      ? 'La vérification du code est indisponible. Réessayez plus tard.'
-                                                      : 'Invitation validation is unavailable. Please try again later.'),
-                                                ),
-                                              );
-                                              return;
-                                            }
-                                            if (!context.mounted) {
-                                              return;
-                                            }
-                                            if (!invitationIsValid) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: Text(isFrench
-                                                      ? 'Ce code d’invitation est invalide.'
-                                                      : 'This invitation code is invalid.'),
-                                                ),
-                                              );
-                                              return;
+                                              if (!invitationIsValid) {
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(isFrench
+                                                        ? 'Ce code de parrainage est invalide.'
+                                                        : 'This referral code is invalid.'),
+                                                  ),
+                                                );
+                                                return;
+                                              }
                                             }
 
                                             if (_model.mpTextController.text !=
@@ -1375,8 +1365,8 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                             final expectedEmail =
                                                 emailForPhoneAuth(phoneNumber)
                                                     .toLowerCase();
-                                            final currentAuthUser =
-                                                SupaFlow.client.auth.currentUser;
+                                            final currentAuthUser = SupaFlow
+                                                .client.auth.currentUser;
                                             if (currentAuthUser != null &&
                                                 currentAuthUser.email
                                                         ?.toLowerCase() !=
@@ -1410,10 +1400,10 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                               await SupaFlow.client.rpc(
                                                 'initialize_profile',
                                                 params: {
-                                                  'p_code_parrain': _model
-                                                      .invitationTextController
-                                                      .text
-                                                      .trim(),
+                                                  'p_code_parrain':
+                                                      invitationCode.isEmpty
+                                                          ? null
+                                                          : invitationCode,
                                                   'p_pays': FFAppState().pays,
                                                   'p_whatsapp': _model
                                                       .numTextController.text
