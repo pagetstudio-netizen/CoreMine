@@ -1,6 +1,7 @@
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/components/copie_widget.dart';
+import '/components/profile_page_feedback.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_toggle_icon.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -77,6 +78,17 @@ class _ActifsWidgetState extends State<ActifsWidget> {
               ),
             ),
             builder: (context, snapshot) {
+              final isFrench = FFLocalizations.of(context).languageCode == 'fr';
+              if (snapshot.hasError) {
+                return ProfilePageFeedback(
+                  title: isFrench ? 'Chargement impossible' : 'Unable to load',
+                  message: isFrench
+                      ? 'Les données du compte n’ont pas pu être chargées.'
+                      : 'Account data could not be loaded.',
+                  actionLabel: isFrench ? 'Réessayer' : 'Try again',
+                  onAction: () => safeSetState(() {}),
+                );
+              }
               // Customize what your widget looks like when it's loading.
               if (!snapshot.hasData) {
                 return Center(
@@ -94,6 +106,17 @@ class _ActifsWidgetState extends State<ActifsWidget> {
 
               final columnUserRow =
                   columnUserRowList.isNotEmpty ? columnUserRowList.first : null;
+
+              if (columnUserRow == null) {
+                return ProfilePageFeedback(
+                  title: isFrench ? 'Profil introuvable' : 'Profile not found',
+                  message: isFrench
+                      ? 'Ce compte n’a pas encore de profil CoreMine. L’inscription n’a peut-être pas été finalisée.'
+                      : 'This account does not have a CoreMine profile yet. Registration may not have finished.',
+                  actionLabel: isFrench ? 'Retour à l’accueil' : 'Back to home',
+                  onAction: () => context.goNamed(HomeWidget.routeName),
+                );
+              }
 
               return Column(
                 mainAxisSize: MainAxisSize.max,
@@ -367,14 +390,14 @@ class _ActifsWidgetState extends State<ActifsWidget> {
                                             _checkBalanceAdmin();
                                       }),
                                       onOpen: () async {
-                                            await context.pushNamed(
-                                                BalanceAdminWidget.routeName);
-                                            if (mounted) {
-                                              safeSetState(() {
-                                                _balanceAdminFuture =
-                                                    _checkBalanceAdmin();
-                                              });
-                                            }
+                                        await context.pushNamed(
+                                            BalanceAdminWidget.routeName);
+                                        if (mounted) {
+                                          safeSetState(() {
+                                            _balanceAdminFuture =
+                                                _checkBalanceAdmin();
+                                          });
+                                        }
                                       },
                                     ),
                                     InkWell(

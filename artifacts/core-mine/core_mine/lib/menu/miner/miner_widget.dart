@@ -4,6 +4,7 @@ import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import '/notifications/confirm_collect/confirm_collect_widget.dart';
+import '/components/profile_page_feedback.dart';
 import 'dart:ui';
 import '/custom_code/widgets/index.dart' as custom_widgets;
 import '/index.dart';
@@ -98,6 +99,24 @@ class _MinerWidgetState extends State<MinerWidget> {
                                     )))
                               .future,
                           builder: (context, snapshot) {
+                            final isFrench =
+                                FFLocalizations.of(context).languageCode ==
+                                    'fr';
+                            if (snapshot.hasError) {
+                              return ProfilePageFeedback(
+                                title: isFrench
+                                    ? 'Chargement impossible'
+                                    : 'Unable to load',
+                                message: isFrench
+                                    ? 'Les données du profil n’ont pas pu être chargées.'
+                                    : 'Profile data could not be loaded.',
+                                actionLabel:
+                                    isFrench ? 'Réessayer' : 'Try again',
+                                onAction: () => safeSetState(
+                                  () => _model.requestCompleter1 = null,
+                                ),
+                              );
+                            }
                             // Customize what your widget looks like when it's loading.
                             if (!snapshot.hasData) {
                               return Center(
@@ -116,6 +135,22 @@ class _MinerWidgetState extends State<MinerWidget> {
                             final columnUserRow = columnUserRowList.isNotEmpty
                                 ? columnUserRowList.first
                                 : null;
+
+                            if (columnUserRow == null) {
+                              return ProfilePageFeedback(
+                                title: isFrench
+                                    ? 'Profil introuvable'
+                                    : 'Profile not found',
+                                message: isFrench
+                                    ? 'Ce compte n’a pas encore de profil CoreMine. L’inscription n’a peut-être pas été finalisée.'
+                                    : 'This account does not have a CoreMine profile yet. Registration may not have finished.',
+                                actionLabel: isFrench
+                                    ? 'Retour à l’accueil'
+                                    : 'Back to home',
+                                onAction: () =>
+                                    context.goNamed(HomeWidget.routeName),
+                              );
+                            }
 
                             return SingleChildScrollView(
                               child: Column(
@@ -671,6 +706,27 @@ class _MinerWidgetState extends State<MinerWidget> {
                                               )))
                                         .future,
                                     builder: (context, snapshot) {
+                                      if (snapshot.hasError) {
+                                        final isFrench =
+                                            FFLocalizations.of(context)
+                                                    .languageCode ==
+                                                'fr';
+                                        return ProfilePageFeedback(
+                                          title: isFrench
+                                              ? 'Chargement impossible'
+                                              : 'Unable to load',
+                                          message: isFrench
+                                              ? 'Les produits de minage n’ont pas pu être chargés.'
+                                              : 'Mining products could not be loaded.',
+                                          actionLabel: isFrench
+                                              ? 'Réessayer'
+                                              : 'Try again',
+                                          onAction: () => safeSetState(
+                                            () =>
+                                                _model.requestCompleter2 = null,
+                                          ),
+                                        );
+                                      }
                                       // Customize what your widget looks like when it's loading.
                                       if (!snapshot.hasData) {
                                         return Center(
@@ -1452,8 +1508,7 @@ class _MinerWidgetState extends State<MinerWidget> {
                                         hoverColor: Colors.transparent,
                                         highlightColor: Colors.transparent,
                                         onTap: () async {
-                                          context
-                                              .goNamed(HomeWidget.routeName);
+                                          context.goNamed(HomeWidget.routeName);
                                         },
                                         child: Column(
                                           mainAxisSize: MainAxisSize.max,
@@ -1523,8 +1578,7 @@ class _MinerWidgetState extends State<MinerWidget> {
                                         hoverColor: Colors.transparent,
                                         highlightColor: Colors.transparent,
                                         onTap: () async {
-                                          context
-                                              .goNamed(P2pWidget.routeName);
+                                          context.goNamed(P2pWidget.routeName);
                                         },
                                         child: Column(
                                           mainAxisSize: MainAxisSize.max,
@@ -1723,8 +1777,8 @@ class _MinerWidgetState extends State<MinerWidget> {
                                         hoverColor: Colors.transparent,
                                         highlightColor: Colors.transparent,
                                         onTap: () async {
-                                          context.goNamed(
-                                              ActifsWidget.routeName);
+                                          context
+                                              .goNamed(ActifsWidget.routeName);
                                         },
                                         child: Column(
                                           mainAxisSize: MainAxisSize.max,
