@@ -1,11 +1,11 @@
 {
-    "name": "Core Mine",
-    "short_name": "Core Mine",
+    "name": "CoreMine",
+    "short_name": "CoreMine",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#0B0D12",
     "theme_color": "#F2B90C",
-    "description": "Gérez vos actifs, récompenses et transactions depuis votre espace Core Mine.",
+    "description": "CoreMine is a digital infrastructure and cloud computing technology company delivering reliable, energy-efficient data center solutions.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
