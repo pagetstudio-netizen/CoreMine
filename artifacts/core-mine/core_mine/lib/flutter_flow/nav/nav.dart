@@ -17,6 +17,7 @@ import '/flutter_flow/place.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'serialization_util.dart';
 
+import '/admin/secret_admin_route_gate.dart';
 import '/index.dart';
 
 export 'package:go_router/go_router.dart';
@@ -84,8 +85,9 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
       debugLogDiagnostics: true,
       refreshListenable: appStateNotifier,
       navigatorKey: appNavigatorKey,
-      errorBuilder: (context, state) =>
-          appStateNotifier.loggedIn ? HomeWidget() : LoginWidget(),
+      errorBuilder: (context, state) => appStateNotifier.loggedIn
+          ? SecretAdminRouteGate(requestedPath: state.uri.path)
+          : LoginWidget(),
       routes: [
         FFRoute(
           name: '_initialize',
@@ -243,11 +245,6 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: GainsCmWidget.routeName,
           path: GainsCmWidget.routePath,
           builder: (context, params) => GainsCmWidget(),
-        ),
-        FFRoute(
-          name: BalanceAdminWidget.routeName,
-          path: BalanceAdminWidget.routePath,
-          builder: (context, params) => BalanceAdminWidget(),
         ),
       ].map((r) => r.toRoute(appStateNotifier)).toList(),
     );

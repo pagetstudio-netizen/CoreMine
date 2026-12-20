@@ -189,6 +189,16 @@ class _ServiceWidgetState extends State<ServiceWidget> {
                             final supportEnabled =
                                 supportConfig['enabled'] == true &&
                                     supportUrl.isNotEmpty;
+                            final groupPlatform =
+                                supportConfig['group_platform'] == 'whatsapp'
+                                    ? 'whatsapp'
+                                    : 'telegram';
+                            final groupUrl =
+                                supportConfig['group_url']?.toString().trim() ??
+                                    '';
+                            final groupEnabled =
+                                supportConfig['group_enabled'] == true &&
+                                    groupUrl.isNotEmpty;
 
                             return SingleChildScrollView(
                               child: Column(
@@ -541,6 +551,127 @@ class _ServiceWidgetState extends State<ServiceWidget> {
                                                           ),
                                                         ].divide(SizedBox(
                                                             width: 10.0)),
+                                                      ),
+                                                      Icon(
+                                                        Icons
+                                                            .keyboard_arrow_right,
+                                                        color: FlutterFlowTheme
+                                                                .of(context)
+                                                            .secondaryBackground,
+                                                        size: 30.0,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  if (groupEnabled)
+                                    Padding(
+                                      padding: EdgeInsetsDirectional.fromSTEB(
+                                          0.0, 12.0, 0.0, 0.0),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.max,
+                                        children: [
+                                          Expanded(
+                                            child: InkWell(
+                                              splashColor: Colors.transparent,
+                                              focusColor: Colors.transparent,
+                                              hoverColor: Colors.transparent,
+                                              highlightColor:
+                                                  Colors.transparent,
+                                              onTap: () async {
+                                                await launchURL(groupUrl);
+                                              },
+                                              child: Container(
+                                                width: 100.0,
+                                                height: 60.0,
+                                                decoration: BoxDecoration(
+                                                  color: groupPlatform ==
+                                                          'whatsapp'
+                                                      ? const Color(0x47439045)
+                                                      : const Color(0x471B76B8),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          8.0),
+                                                  border: Border.all(
+                                                    color: groupPlatform ==
+                                                            'whatsapp'
+                                                        ? const Color(
+                                                            0x86596C57)
+                                                        : const Color(
+                                                            0x86428BCA),
+                                                  ),
+                                                ),
+                                                child: Padding(
+                                                  padding: EdgeInsetsDirectional
+                                                      .fromSTEB(10.0, 10.0,
+                                                          10.0, 10.0),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.max,
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .spaceBetween,
+                                                    children: [
+                                                      Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.max,
+                                                        children: [
+                                                          Container(
+                                                            width: 32.0,
+                                                            height: 32.0,
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: groupPlatform ==
+                                                                      'whatsapp'
+                                                                  ? const Color(
+                                                                      0xFF25D366)
+                                                                  : const Color(
+                                                                      0xFF229ED9),
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                            ),
+                                                            child: Icon(
+                                                              groupPlatform ==
+                                                                      'whatsapp'
+                                                                  ? Icons.groups
+                                                                  : Icons.send,
+                                                              color:
+                                                                  Colors.white,
+                                                              size: 18.0,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              width: 10.0),
+                                                          Text(
+                                                            groupPlatform ==
+                                                                    'whatsapp'
+                                                                ? 'Groupe officiel WhatsApp'
+                                                                : 'Groupe officiel Telegram',
+                                                            style:
+                                                                FlutterFlowTheme
+                                                                        .of(context)
+                                                                    .bodyMedium
+                                                                    .override(
+                                                                      font: GoogleFonts
+                                                                          .inter(
+                                                                        fontWeight:
+                                                                            FontWeight.w600,
+                                                                      ),
+                                                                      color: FlutterFlowTheme.of(
+                                                                              context)
+                                                                          .secondaryBackground,
+                                                                      fontSize:
+                                                                          15.0,
+                                                                      letterSpacing:
+                                                                          0.0,
+                                                                    ),
+                                                          ),
+                                                        ],
                                                       ),
                                                       Icon(
                                                         Icons

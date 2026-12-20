@@ -1,4 +1,5 @@
 import '/auth/supabase_auth/auth_util.dart';
+import '/admin/secret_admin_route_gate.dart';
 import '/backend/supabase/supabase.dart';
 import '/components/inviter_widget.dart';
 import '/components/lotterie_widget.dart';
@@ -102,23 +103,7 @@ class _HomeWidgetState extends State<HomeWidget> {
                             children: [
                               InkWell(
                                 onTap: () async {
-                                  try {
-                                    final isAdmin = await SupaFlow.client
-                                            .rpc('is_balance_admin_member') ==
-                                        true;
-                                    if (!context.mounted || !isAdmin) return;
-                                    context.pushNamed(
-                                        BalanceAdminWidget.routeName);
-                                  } catch (_) {
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Impossible de vérifier les droits administrateur.',
-                                        ),
-                                      ),
-                                    );
-                                  }
+                                  await openSecretAdminPanel(context);
                                 },
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(0.0),

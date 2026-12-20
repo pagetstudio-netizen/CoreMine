@@ -126,6 +126,10 @@ function resolveRequestFile(urlPathname) {
   }
 
   const normalized = path.posix.normalize(decodedPath).replace(/^\/+/, "");
+  const lowerNormalized = normalized.toLowerCase();
+  if (lowerNormalized === "admin" || lowerNormalized.startsWith("admin/")) {
+    return { status: 404 };
+  }
   let targetPath = path.resolve(WEB_ROOT, normalized);
 
   if (

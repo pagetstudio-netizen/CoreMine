@@ -18,6 +18,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'actifs_model.dart';
 import '/admin/admin_access_button.dart';
+import '/admin/secret_admin_route_gate.dart';
 export 'actifs_model.dart';
 
 class ActifsWidget extends StatefulWidget {
@@ -392,8 +393,7 @@ class _ActifsWidgetState extends State<ActifsWidget> {
                                             _checkBalanceAdmin();
                                       }),
                                       onOpen: () async {
-                                        await context.pushNamed(
-                                            BalanceAdminWidget.routeName);
+                                        await openSecretAdminPanel(context);
                                         if (mounted) {
                                           safeSetState(() {
                                             _balanceAdminFuture =

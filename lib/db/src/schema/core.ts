@@ -211,6 +211,9 @@ export const service = pgTable("service", {
   supportEnabled: boolean("support_enabled").default(false).notNull(),
   supportPlatform: text("support_platform").default("telegram").notNull(),
   supportUrl: text("support_url"),
+  groupEnabled: boolean("group_enabled").default(false).notNull(),
+  groupPlatform: text("group_platform").default("telegram").notNull(),
+  groupUrl: text("group_url"),
 });
 
 export const vReseauUtilisateur = pgView("v_reseau_utilisateur", {

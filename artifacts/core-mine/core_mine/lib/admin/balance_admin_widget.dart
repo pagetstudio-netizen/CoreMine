@@ -16,9 +16,6 @@ import 'admin_financial_settings_tab.dart';
 class BalanceAdminWidget extends StatefulWidget {
   const BalanceAdminWidget({super.key});
 
-  static const String routeName = 'balanceAdmin';
-  static const String routePath = '/admin/balances';
-
   @override
   State<BalanceAdminWidget> createState() => _BalanceAdminWidgetState();
 }

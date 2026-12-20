@@ -71,7 +71,25 @@ function validTimeZone(value: string): boolean {
   }
 }
 
+function getConfiguredAdminRoute(): string {
+  const raw = (process.env["ADMIN_PANEL_ROUTE"] ?? "").trim();
+  const cleaned = raw.replace(/^\/+|\/+$/g, "");
+  if (
+    !cleaned ||
+    !/^[a-zA-Z0-9/_-]{3,120}$/.test(cleaned) ||
+    cleaned.toLowerCase() === "admin" ||
+    cleaned.toLowerCase().startsWith("admin/")
+  ) {
+    throw new RpcError("admin_route_not_configured", 503, "P0001");
+  }
+  return `/${cleaned}`;
+}
+
 export const adminRpcHandlers: Record<string, RpcHandler> = {
+  get_admin_panel_route: async (_args, user) => {
+    await requireAdmin(pool, user, false);
+    return { route: getConfiguredAdminRoute() };
+  },
   is_balance_admin_member: async (_args, user) => {
     if (!user) return false;
     const result = await pool.query(
@@ -468,6 +486,121 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       await recordAdminAction(client, actor.id, userId, "role_changed", { role });
       return true;
     }),
+  admin_delete_user: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const userId = stringArg(args, "p_user_id")?.trim() ?? "";
+      const adminPin = stringArg(args, "p_admin_pin")?.trim() ?? "";
+
+      if (!userId) {
+        throw new RpcError("user_not_found", 404, "P0002");
+      }
+      if (!/^\d{6}$/.test(adminPin)) {
+        throw new RpcError("invalid_admin_pin", 403, "42501");
+      }
+      if (userId === actor.id) {
+        throw new RpcError("cannot_delete_own_admin_account", 403, "42501");
+      }
+
+      // Vérifie le code PIN de l'administrateur à chaque requête
+      const pinRow = await client.query<{
+        code_hash: string;
+        failed_attempts: number;
+        locked_until: Date | null;
+      }>(
+        `SELECT code_hash, failed_attempts, locked_until
+         FROM admin_access_codes
+         WHERE user_id = $1 FOR UPDATE`,
+        [actor.id],
+      );
+      const storedPin = pinRow.rows[0];
+      if (!storedPin) {
+        throw new RpcError("admin_access_code_required", 403, "42501");
+      }
+      if (
+        storedPin.locked_until &&
+        new Date(storedPin.locked_until).getTime() > Date.now()
+      ) {
+        throw new RpcError("admin_access_code_locked", 429, "P0001");
+      }
+      const pinValid = await verifyPassword(adminPin, storedPin.code_hash);
+      if (!pinValid) {
+        const nextAttempts = Number(storedPin.failed_attempts ?? 0) + 1;
+        const lockUntil =
+          nextAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null;
+        await client.query(
+          `UPDATE admin_access_codes
+           SET failed_attempts = $2,
+               locked_until = $3,
+               updated_at = now()
+           WHERE user_id = $1`,
+          [actor.id, nextAttempts, lockUntil],
+        );
+        throw new RpcError("invalid_admin_pin", 403, "42501");
+      }
+      if (Number(storedPin.failed_attempts ?? 0) > 0) {
+        await client.query(
+          `UPDATE admin_access_codes
+           SET failed_attempts = 0, locked_until = NULL, updated_at = now()
+           WHERE user_id = $1`,
+          [actor.id],
+        );
+      }
+
+      const targetResult = await client.query<{
+        id: string;
+        role: string;
+        phone: string | null;
+        telephone: string | null;
+        is_balance_admin: boolean;
+      }>(
+        `SELECT u.id, u.role, a.phone, u.telephone,
+                (b.user_id IS NOT NULL) AS is_balance_admin
+         FROM "user" u
+         LEFT JOIN auth_accounts a ON a.id = u.id
+         LEFT JOIN balance_admins b ON b.user_id = u.id
+         WHERE u.id = $1
+         FOR UPDATE OF u`,
+        [userId],
+      );
+      const target = targetResult.rows[0];
+      if (!target) {
+        throw new RpcError("user_not_found", 404, "P0002");
+      }
+      if (target.role === "admin" || target.is_balance_admin) {
+        throw new RpcError("cannot_delete_admin_account", 403, "42501");
+      }
+
+      // Suppression complète des historiques et traces liées au compte
+      await client.query(
+        "DELETE FROM admin_action_log WHERE target_id = $1",
+        [userId],
+      );
+      const phones = [target.phone, target.telephone].filter(
+        (p): p is string => Boolean(p && p.trim()),
+      );
+      if (phones.length > 0) {
+        await client.query(
+          "DELETE FROM auth_login_attempts WHERE phone = ANY($1::text[])",
+          [phones],
+        );
+      }
+      // ON DELETE CASCADE supprime user, sessions, dépôts, retraits, produits,
+      // cartes bancaires, bonus, gains_cm, parrainages et messages support.
+      await client.query("DELETE FROM auth_accounts WHERE id = $1", [userId]);
+
+      await recordAdminAction(
+        client,
+        actor.id,
+        null,
+        "user_deleted_permanently",
+        {
+          deleted_user_id: userId,
+          deleted_phone: target.phone ?? target.telephone ?? null,
+        },
+      );
+      return true;
+    }),
   admin_adjust_user_balance: async (args, user) =>
     inTransaction(async (client) => {
       const actor = await requireAdmin(client, user, true);
@@ -650,7 +783,7 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       if (!promoter.rows[0]) throw new RpcError("user_not_found", 404, "P0002");
 
       const members = await client.query(
-        `SELECT p.niveau, u.id, a.phone AS account_phone,
+        `SELECT p.niveau, u.id, a.phone AS account_phone, u.pays,
           coalesce(nullif(u.telephone, ''), nullif(u.whatsapp, ''), a.phone) AS telephone,
           u.code_invitation, u.code_parrain, u.role, u.has_purchased_product,
           coalesce(u.solde, 0)::double precision AS solde,
@@ -658,12 +791,23 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
           coalesce(u.valeur_produits, 0)::double precision AS valeur_produits,
           coalesce(u.tt_machine, 0)::double precision AS tt_machine,
           (SELECT count(*)::int FROM produit_user pu WHERE pu.id = u.id) AS products_count,
+          coalesce(
+            (SELECT json_agg(
+              json_build_object(
+                'nom', pu.nom,
+                'montant', pu.montant,
+                'revenu', pu.revenu,
+                'temps', pu.temps
+              ) ORDER BY pu.created_at DESC
+            ) FROM produit_user pu WHERE pu.id = u.id),
+            '[]'::json
+          ) AS active_products,
           u.created_at
          FROM parrainage p
          JOIN "user" u ON u.id = p.filleul_id
          LEFT JOIN auth_accounts a ON a.id = u.id
          WHERE p.parrain_id = $1
-           AND p.niveau IN (1, 2)
+           AND p.niveau IN (1, 2, 3)
            AND ($2::text IS NULL
              OR u.id::text ILIKE '%' || $2 || '%'
              OR coalesce(a.phone, '') ILIKE '%' || $2 || '%'
@@ -678,12 +822,16 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         `SELECT
           (count(*) FILTER (WHERE p.niveau = 1))::int AS team_lv1_count,
           (count(*) FILTER (WHERE p.niveau = 2))::int AS team_lv2_count,
+          (count(*) FILTER (WHERE p.niveau = 3))::int AS team_lv3_count,
           (count(*) FILTER (WHERE u.has_purchased_product IS TRUE OR coalesce(u.valeur_produits, 0) > 0))::int AS investors_count,
           coalesce(sum(u.tt_recharge), 0)::double precision AS team_total_deposits,
-          coalesce(sum(u.valeur_produits), 0)::double precision AS team_total_investment
+          coalesce(sum(u.valeur_produits), 0)::double precision AS team_total_investment,
+          coalesce(sum(u.valeur_produits) FILTER (WHERE p.niveau = 1), 0)::double precision AS team_lv1_investment,
+          coalesce(sum(u.valeur_produits) FILTER (WHERE p.niveau = 2), 0)::double precision AS team_lv2_investment,
+          coalesce(sum(u.valeur_produits) FILTER (WHERE p.niveau = 3), 0)::double precision AS team_lv3_investment
          FROM parrainage p
          JOIN "user" u ON u.id = p.filleul_id
-         WHERE p.parrain_id = $1 AND p.niveau IN (1, 2)`,
+         WHERE p.parrain_id = $1 AND p.niveau IN (1, 2, 3)`,
         [promoterId],
       );
 
@@ -692,9 +840,13 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         summary: summary.rows[0] ?? {
           team_lv1_count: 0,
           team_lv2_count: 0,
+          team_lv3_count: 0,
           investors_count: 0,
           team_total_deposits: 0,
           team_total_investment: 0,
+          team_lv1_investment: 0,
+          team_lv2_investment: 0,
+          team_lv3_investment: 0,
         },
         members: members.rows,
       };
@@ -1467,9 +1619,13 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       enabled: boolean;
       platform: string;
       url: string | null;
+      group_enabled: boolean;
+      group_platform: string;
+      group_url: string | null;
     }>(
       `SELECT support_enabled AS enabled, support_platform AS platform,
-              support_url AS url
+              support_url AS url,
+              group_enabled, group_platform, group_url
        FROM service ORDER BY id LIMIT 1`,
     );
     return (
@@ -1477,6 +1633,9 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         enabled: false,
         platform: "telegram",
         url: null,
+        group_enabled: false,
+        group_platform: "telegram",
+        group_url: null,
       }
     );
   },
@@ -1487,15 +1646,36 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const platform =
         stringArg(args, "p_platform")?.trim().toLowerCase() ?? "";
       const url = stringArg(args, "p_url", false)?.trim() || null;
+      const groupEnabled =
+        args.p_group_enabled !== undefined
+          ? booleanArg(args, "p_group_enabled")
+          : false;
+      const groupPlatform =
+        stringArg(args, "p_group_platform", false)?.trim().toLowerCase() ||
+        "telegram";
+      const groupUrl = stringArg(args, "p_group_url", false)?.trim() || null;
 
       if (platform !== "telegram" && platform !== "whatsapp") {
         throw new RpcError("invalid_support_platform", 400, "22023");
+      }
+      if (groupPlatform !== "telegram" && groupPlatform !== "whatsapp") {
+        throw new RpcError("invalid_group_platform", 400, "22023");
       }
       if (enabled && !url) {
         throw new RpcError("support_link_required", 400, "22023");
       }
       if (enabled && url && !isValidSupportContactUrl(platform, url)) {
         throw new RpcError("invalid_support_url", 400, "22023");
+      }
+      if (groupEnabled && !groupUrl) {
+        throw new RpcError("group_link_required", 400, "22023");
+      }
+      if (
+        groupEnabled &&
+        groupUrl &&
+        !isValidSupportContactUrl(groupPlatform, groupUrl)
+      ) {
+        throw new RpcError("invalid_group_url", 400, "22023");
       }
 
       await client.query(
@@ -1509,15 +1689,26 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       if (current.rows[0]) {
         await client.query(
           `UPDATE service
-           SET support_enabled = $2, support_platform = $3, support_url = $4
+           SET support_enabled = $2, support_platform = $3, support_url = $4,
+               group_enabled = $5, group_platform = $6, group_url = $7
            WHERE id = $1`,
-          [current.rows[0].id, enabled, platform, url],
+          [
+            current.rows[0].id,
+            enabled,
+            platform,
+            url,
+            groupEnabled,
+            groupPlatform,
+            groupUrl,
+          ],
         );
       } else {
         await client.query(
-          `INSERT INTO service (support_enabled, support_platform, support_url)
-           VALUES ($1, $2, $3)`,
-          [enabled, platform, url],
+          `INSERT INTO service
+             (support_enabled, support_platform, support_url,
+              group_enabled, group_platform, group_url)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [enabled, platform, url, groupEnabled, groupPlatform, groupUrl],
         );
       }
 
@@ -1526,8 +1717,20 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         actor.id,
         null,
         "support_contact_settings_updated",
-        { enabled, platform },
+        {
+          enabled,
+          platform,
+          group_enabled: groupEnabled,
+          group_platform: groupPlatform,
+        },
       );
-      return { enabled, platform, url };
+      return {
+        enabled,
+        platform,
+        url,
+        group_enabled: groupEnabled,
+        group_platform: groupPlatform,
+        group_url: groupUrl,
+      };
     }),
 };

@@ -7,6 +7,7 @@ import '/backend/supabase/supabase.dart';
 import 'admin_style.dart';
 import 'admin_user_id.dart';
 import 'admin_user_profile_sheet.dart';
+import 'admin_user_team_page.dart';
 
 class AdminUsersTab extends StatefulWidget {
   const AdminUsersTab({super.key, required this.onChanged});
@@ -97,11 +98,96 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
       _reloadUsers();
       widget.onChanged();
       _message(successMessage);
-    } catch (_) {
-      _message('Action impossible. Actualise la liste et réessaie.');
+    } catch (error) {
+      final msg = error.toString();
+      if (msg.contains('invalid_admin_pin')) {
+        _message('Code PIN administrateur incorrect.');
+      } else if (msg.contains('admin_access_code_locked')) {
+        _message('Trop de tentatives PIN. Réessaie dans 15 minutes.');
+      } else if (msg.contains('cannot_delete_admin_account') ||
+          msg.contains('cannot_delete_own_admin_account')) {
+        _message('Un compte administrateur ne peut pas être supprimé.');
+      } else {
+        _message('Action impossible. Actualise la liste et réessaie.');
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  Future<void> _deleteUser(Map<String, dynamic> user) async {
+    final userId = user['id']?.toString() ?? '';
+    if (userId.isEmpty) return;
+    final phone = (user['account_phone'] ?? user['telephone'] ?? 'ce compte')
+        .toString()
+        .trim();
+    final pinController = TextEditingController();
+    String? pinError;
+
+    final pin = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Supprimer définitivement le compte'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Cette action supprimera définitivement le compte $phone ainsi que tout son historique (dépôts, retraits, produits, parrainages, cartes bancaires et sessions). Cette opération est irréversible.',
+                style: const TextStyle(color: adminMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: pinController,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: InputDecoration(
+                  labelText: 'Votre code PIN administrateur (6 chiffres)',
+                  hintText: 'Confirmez avec votre PIN',
+                  errorText: pinError,
+                  border: const OutlineInputBorder(),
+                  counterText: '',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFB54745),
+              ),
+              onPressed: () {
+                final entered = pinController.text.trim();
+                if (!RegExp(r'^\d{6}$').hasMatch(entered)) {
+                  setDialogState(() {
+                    pinError = 'Saisissez exactement 6 chiffres.';
+                  });
+                  return;
+                }
+                Navigator.pop(dialogContext, entered);
+              },
+              child: const Text('Supprimer définitivement'),
+            ),
+          ],
+        ),
+      ),
+    );
+    pinController.dispose();
+    if (pin == null) return;
+
+    await _runAction(
+      () async => SupaFlow.client.rpc(
+        'admin_delete_user',
+        params: {'p_user_id': userId, 'p_admin_pin': pin},
+      ),
+      'Compte et historique supprimés définitivement.',
+    );
   }
 
   Future<void> _changeRole(Map<String, dynamic> user) async {
@@ -865,263 +951,17 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
   Future<void> _showPromoterTeam(Map<String, dynamic> user) async {
     final promoterId = user['id']?.toString() ?? '';
     if (promoterId.isEmpty) return;
-    final searchController = TextEditingController();
-    var levelFilter = 'all'; // all, lv1, lv2, investors
-
-    Future<Map<String, dynamic>> loadTeam([String? search]) async {
-      final result = await SupaFlow.client.rpc(
-        'admin_promoter_team',
-        params: {
-          'p_promoter_id': promoterId,
-          'p_search': search == null || search.trim().isEmpty
-              ? null
-              : search.trim(),
-        },
-      );
-      return Map<String, dynamic>.from(result as Map);
-    }
-
-    var teamFuture = loadTeam();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      backgroundColor: adminCanvas,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          return SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.88,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Équipe (${user['account_phone'] ?? user['telephone'] ?? 'Compte'})',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(
-                                    color: adminInk,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Niveau 1 et Niveau 2 · Investisseurs & commissions',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: adminMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: TextField(
-                    controller: searchController,
-                    onSubmitted: (value) => setSheetState(() {
-                      teamFuture = loadTeam(value);
-                    }),
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search),
-                      hintText: 'Rechercher par numéro, code ou ID…',
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.arrow_forward),
-                        onPressed: () => setSheetState(() {
-                          teamFuture = loadTeam(searchController.text);
-                        }),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final entry in const [
-                          ('all', 'Tous'),
-                          ('lv1', 'Niveau 1'),
-                          ('lv2', 'Niveau 2'),
-                          ('investors', 'Investisseurs'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(entry.$2),
-                              selected: levelFilter == entry.$1,
-                              onSelected: (_) =>
-                                  setSheetState(() => levelFilter = entry.$1),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const Divider(height: 1, color: adminBorder),
-                Expanded(
-                  child: FutureBuilder<Map<String, dynamic>>(
-                    future: teamFuture,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return const AdminEmptyState(
-                          icon: Icons.error_outline,
-                          title: 'Équipe indisponible',
-                          message: 'Impossible de charger les données de l’équipe.',
-                        );
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      final data = snapshot.data!;
-                      final promoter = Map<String, dynamic>.from(
-                        (data['promoter'] as Map?) ?? const {},
-                      );
-                      final summary = Map<String, dynamic>.from(
-                        (data['summary'] as Map?) ?? const {},
-                      );
-                      final allMembers = ((data['members'] as List?) ?? const [])
-                          .whereType<Map>()
-                          .map((e) => Map<String, dynamic>.from(e))
-                          .toList();
-                      final filtered = allMembers.where((m) {
-                        final lvl = (m['niveau'] as num?)?.toInt() ?? 0;
-                        final invested = m['has_purchased_product'] == true ||
-                            ((m['valeur_produits'] as num?)?.toDouble() ?? 0) >
-                                0;
-                        if (levelFilter == 'lv1') return lvl == 1;
-                        if (levelFilter == 'lv2') return lvl == 2;
-                        if (levelFilter == 'investors') return invested;
-                        return true;
-                      }).toList();
-
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              AdminBadge(
-                                label:
-                                    'Niv. 1 : ${summary['team_lv1_count'] ?? 0}',
-                                color: adminTeal,
-                              ),
-                              AdminBadge(
-                                label:
-                                    'Niv. 2 : ${summary['team_lv2_count'] ?? 0}',
-                                color: adminTeal,
-                              ),
-                              AdminBadge(
-                                label:
-                                    'Investisseurs : ${summary['investors_count'] ?? 0}',
-                                color: const Color(0xFF24744D),
-                              ),
-                              AdminBadge(
-                                label:
-                                    'Investi : ${_amount(summary['team_total_investment'])}',
-                                color: const Color(0xFF80611E),
-                              ),
-                              AdminBadge(
-                                label:
-                                    'Dépôts équipe : ${_amount(summary['team_total_deposits'])}',
-                                color: const Color(0xFF80611E),
-                              ),
-                              AdminBadge(
-                                label:
-                                    'Commissions : ${_amount(promoter['total_commissions'])}',
-                                color: const Color(0xFF24744D),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          if (filtered.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Center(
-                                child: Text('Aucun membre pour ce filtre.'),
-                              ),
-                            )
-                          else
-                            for (final member in filtered)
-                              Card(
-                                margin: const EdgeInsets.only(bottom: 10),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              member['account_phone']
-                                                      ?.toString() ??
-                                                  member['telephone']
-                                                      ?.toString() ??
-                                                  'Compte',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                color: adminInk,
-                                              ),
-                                            ),
-                                          ),
-                                          AdminBadge(
-                                            label:
-                                                'Niveau ${member['niveau'] ?? '?'}',
-                                            color: adminTeal,
-                                          ),
-                                          if (member['has_purchased_product'] ==
-                                              true) ...[
-                                            const SizedBox(width: 6),
-                                            const AdminBadge(
-                                              label: 'Investisseur',
-                                              color: Color(0xFF24744D),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        'Code : ${member['code_invitation'] ?? '—'} · Dépôts : ${_amount(member['tt_recharge'])} · Produits : ${_amount(member['valeur_produits'])} (${member['products_count'] ?? 0})',
-                                        style: const TextStyle(
-                                          color: adminMuted,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+    final label = (user['account_phone'] ?? user['telephone'] ?? 'Compte')
+        .toString()
+        .trim();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AdminUserTeamPage(
+          userId: promoterId,
+          displayLabel: label.isEmpty ? 'Compte' : label,
+        ),
       ),
     );
-    searchController.dispose();
   }
 
   Future<void> _bulkCreditAccounts() async {
@@ -1548,6 +1388,19 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                       icon: const Icon(Icons.badge_outlined, size: 18),
                       label: const Text('Rôle'),
                     ),
+                    if (!isSelf && role != 'admin')
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFB54745),
+                          side: const BorderSide(color: Color(0xFFB54745)),
+                        ),
+                        onPressed: _working ? null : () => _deleteUser(user),
+                        icon: const Icon(
+                          Icons.delete_forever_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Supprimer'),
+                      ),
                     OutlinedButton.icon(
                       onPressed: _working ? null : () => _adjustBalance(user),
                       icon: const Icon(

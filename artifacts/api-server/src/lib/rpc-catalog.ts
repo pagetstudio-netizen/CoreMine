@@ -18,9 +18,13 @@ export const catalogRpcHandlers: Record<string, RpcHandler> = {
       enabled: boolean;
       platform: string;
       url: string | null;
+      group_enabled: boolean;
+      group_platform: string;
+      group_url: string | null;
     }>(
       `SELECT support_enabled AS enabled, support_platform AS platform,
-              support_url AS url
+              support_url AS url,
+              group_enabled, group_platform, group_url
        FROM service ORDER BY id LIMIT 1`,
     );
     const row = result.rows[0];
@@ -29,10 +33,21 @@ export const catalogRpcHandlers: Record<string, RpcHandler> = {
     const enabled = Boolean(
       row?.enabled && url && isValidSupportContactUrl(platform, url),
     );
+    const groupPlatform =
+      row?.group_platform === "whatsapp" ? "whatsapp" : "telegram";
+    const groupUrl = row?.group_url?.trim() || null;
+    const groupEnabled = Boolean(
+      row?.group_enabled &&
+        groupUrl &&
+        isValidSupportContactUrl(groupPlatform, groupUrl),
+    );
     return {
       enabled,
       platform,
       url: enabled ? url : null,
+      group_enabled: groupEnabled,
+      group_platform: groupPlatform,
+      group_url: groupEnabled ? groupUrl : null,
     };
   },
   list_active_countries: async () => {
