@@ -124,15 +124,10 @@ class _LoginWidgetState extends State<LoginWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Scaffold(
-        key: scaffoldKey,
-        backgroundColor: FlutterFlowTheme.of(context).primaryText,
-        body: Column(
+    return Scaffold(
+      key: scaffoldKey,
+      backgroundColor: FlutterFlowTheme.of(context).primaryText,
+      body: Column(
           mainAxisSize: MainAxisSize.max,
           children: [
             Expanded(
@@ -1217,7 +1212,6 @@ class _LoginWidgetState extends State<LoginWidget> {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }

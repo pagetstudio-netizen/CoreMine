@@ -82,15 +82,10 @@ class _RegisterWidgetState extends State<RegisterWidget> {
   Widget build(BuildContext context) {
     context.watch<FFAppState>();
 
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Scaffold(
-        key: scaffoldKey,
-        backgroundColor: FlutterFlowTheme.of(context).primaryText,
-        body: Column(
+    return Scaffold(
+      key: scaffoldKey,
+      backgroundColor: FlutterFlowTheme.of(context).primaryText,
+      body: Column(
           mainAxisSize: MainAxisSize.max,
           children: [
             Expanded(
@@ -1686,7 +1681,6 @@ class _RegisterWidgetState extends State<RegisterWidget> {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }
