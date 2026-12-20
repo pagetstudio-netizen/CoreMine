@@ -16,6 +16,12 @@ const rpcHandlers = {
   ...ppayAdminRpcHandlers,
 };
 
+const publicRpcNames = new Set([
+  "is_valid_invitation_code",
+  "list_active_countries",
+  "support_contact_config",
+]);
+
 const router: IRouter = Router();
 router.use(optionalAuth);
 router.use(accountRateLimit);
@@ -27,6 +33,15 @@ router.post("/rest/v1/rpc/:name", async (req, res, next) => {
       res.status(404).json({
         code: "PGRST202",
         message: `Function ${req.params.name} is not available`,
+      });
+      return;
+    }
+    if (!publicRpcNames.has(req.params.name) && !req.authUser) {
+      res.status(401).json({
+        code: "PGRST301",
+        details: null,
+        hint: null,
+        message: "Authentication required",
       });
       return;
     }

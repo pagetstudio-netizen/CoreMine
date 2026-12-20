@@ -6,7 +6,7 @@ import { accountRateLimit } from "../middlewares/traffic-security";
 interface TableDefinition {
   sqlName: string;
   columns: readonly string[];
-  access: "public" | "owner" | "admin" | "hidden";
+  access: "public" | "authenticated" | "owner" | "hidden";
   ownerColumn?: string;
 }
 
@@ -15,21 +15,6 @@ const tableDefinitions: Record<string, TableDefinition> = {
     sqlName: '"application"',
     columns: ["id", "created_at", "lien"],
     access: "public",
-  },
-  auto: {
-    sqlName: '"auto"',
-    columns: ["id", "created_at", "nom", "taux", "rendement", "jours", "disponibilite"],
-    access: "public",
-  },
-  auto_user: {
-    sqlName: '"auto_user"',
-    columns: [
-      "num", "created_at", "id", "nom", "montant", "retour", "cycle",
-      "expires_at", "statut_actif", "statut_expire", "benef", "auto_id",
-      "request_id", "request_version",
-    ],
-    access: "owner",
-    ownerColumn: "id",
   },
   bankcard: {
     sqlName: '"bankcard"',
@@ -63,12 +48,12 @@ const tableDefinitions: Record<string, TableDefinition> = {
       "id", "created_at", "pays_id", "logo", "reseau", "lien_paiement",
       "numero_depot", "diponibilite",
     ],
-    access: "public",
+    access: "authenticated",
   },
   numero: {
     sqlName: '"numero"',
     columns: ["id", "created_at", "methode", "numero"],
-    access: "public",
+    access: "authenticated",
   },
   parrainage: {
     sqlName: '"parrainage"',
@@ -232,10 +217,7 @@ function addOwnerPredicate(
   if (definition.access === "public") return;
   if (definition.access === "hidden") throw new Error("Table not found");
   if (!user) throw new Error("Authentication required");
-  if (definition.access === "admin" && user.role !== "admin") {
-    throw new Error("Administrator access required");
-  }
-  if (user.role === "admin") return;
+  if (definition.access === "authenticated") return;
   if (definition.sqlName === '"parrainage"') {
     params.push(user.id);
     where.push(`("parrain_id" = $${params.length} OR "filleul_id" = $${params.length})`);

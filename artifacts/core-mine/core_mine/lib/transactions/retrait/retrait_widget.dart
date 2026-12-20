@@ -35,7 +35,7 @@ class _RetraitWidgetState extends State<RetraitWidget> {
   late RetraitModel _model;
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
-  static const _withdrawalAmounts = [1500, 5500, 18000, 45000, 120000, 250000];
+  static const _withdrawalAmountMultipliers = [1, 5, 10, 20, 50, 100];
   static const _cardFormBorder = OutlineInputBorder(
     borderSide: BorderSide(color: Color(0x8057636C), width: 1),
     borderRadius: BorderRadius.all(Radius.circular(8)),
@@ -45,6 +45,7 @@ class _RetraitWidgetState extends State<RetraitWidget> {
   bool _bankCardLoading = true;
   bool? _withdrawalsEnabled;
   bool _submitting = false;
+  bool _withdrawalAmountEdited = false;
 
   int? get _minimumWithdrawalAmount => _financialSettings == null
       ? null
@@ -56,8 +57,9 @@ class _RetraitWidgetState extends State<RetraitWidget> {
   List<int> get _availableWithdrawalAmounts {
     final minimum = _minimumWithdrawalAmount;
     if (minimum == null || minimum <= 0) return const [];
-    final amounts = <int>{..._withdrawalAmounts, minimum}
-        .where((amount) => amount >= minimum)
+    final amounts = _withdrawalAmountMultipliers
+        .map((multiplier) => minimum * multiplier)
+        .toSet()
         .toList()
       ..sort();
     return amounts;
@@ -145,6 +147,7 @@ class _RetraitWidgetState extends State<RetraitWidget> {
 
     _model.textController2 ??= TextEditingController();
     _model.textFieldFocusNode2 ??= FocusNode();
+    _model.textController2?.text = '1000';
 
     _loadWithdrawalDetails();
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
@@ -160,6 +163,13 @@ class _RetraitWidgetState extends State<RetraitWidget> {
       final enabled =
           await SupaFlow.client.rpc('withdrawals_enabled') as bool? ?? false;
       final financialSettings = await PlatformFinancialSettings.load();
+      final minimumWithdrawalAmount = PlatformFinancialSettings.integer(
+        financialSettings,
+        'min_withdrawal_amount',
+      );
+      if (!_withdrawalAmountEdited && minimumWithdrawalAmount > 0) {
+        _model.textController2?.text = minimumWithdrawalAmount.toString();
+      }
       if (data != null) {
         _bankCard = BankcardRow(Map<String, dynamic>.from(data));
         _model.textController1?.text = _bankCard!.numero;
@@ -439,6 +449,7 @@ class _RetraitWidgetState extends State<RetraitWidget> {
       borderRadius: BorderRadius.circular(10),
       onTap: () => safeSetState(() {
         _model.textController2?.text = amount.toString();
+        _withdrawalAmountEdited = true;
         _model.requestId = null;
         _model.requestFingerprint = null;
       }),
@@ -1487,6 +1498,8 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                                         onChanged:
                                                                             (_) =>
                                                                                 safeSetState(() {
+                                                                          _withdrawalAmountEdited =
+                                                                              true;
                                                                           _model.requestId =
                                                                               null;
                                                                           _model.requestFingerprint =
@@ -1524,6 +1537,7 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                                             if (eligible.isNotEmpty) {
                                                                               safeSetState(() {
                                                                                 _model.textController2?.text = eligible.last.toString();
+                                                                                 _withdrawalAmountEdited = true;
                                                                               });
                                                                             }
                                                                           },

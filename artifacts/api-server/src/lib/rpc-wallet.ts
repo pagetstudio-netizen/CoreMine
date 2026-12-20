@@ -333,10 +333,16 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
 }
 
 async function myPPayDepositStatus(
-  _args: Args,
+  args: Args,
   user: AuthenticatedUser | undefined,
 ) {
   const actor = requireUser(user);
+  const requestedNumValue = numberArg(args, "p_num", false);
+  const requestedNum =
+    requestedNumValue === null ? null : amount(requestedNumValue, "invalid_p_num");
+  if (requestedNum !== null && requestedNum <= 0) {
+    throw new RpcError("invalid_p_num", 400, "22023");
+  }
   let result = await pool.query<{
     num: number;
     ppay_country_iso: string | null;
@@ -349,9 +355,10 @@ async function myPPayDepositStatus(
        ppay_submitted_at, ppay_checked_at
      FROM recharge
      WHERE id = $1 AND reseau = 'PPay'
+       AND ($2::integer IS NULL OR num = $2)
      ORDER BY created_at DESC, num DESC
      LIMIT 1`,
-    [actor.id],
+    [actor.id, requestedNum],
   );
   const latest = result.rows[0];
   const isOldPending =
@@ -396,10 +403,7 @@ async function myPPayDepositStatus(
     }
   }
   result = await pool.query(
-    `SELECT num, created_at, montant, ppay_country_iso,
-       ppay_merchant_order_no, ppay_provider_order_id, ppay_state,
-       ppay_pay_data_type, ppay_pay_data, ppay_channel_order_no,
-       ppay_error_message, ppay_submitted_at,
+    `SELECT num, created_at, montant, ppay_pay_data,
        CASE
          WHEN (ppay_state IS NULL OR ppay_state IN (0, 1))
            AND ppay_submitted_at <= now() - interval '30 minutes'
@@ -410,10 +414,11 @@ async function myPPayDepositStatus(
          ELSE 'pending'
        END AS client_status
      FROM recharge
-     WHERE id = $1 AND reseau = 'PPay'
+      WHERE id = $1 AND reseau = 'PPay'
+        AND ($2::integer IS NULL OR num = $2)
      ORDER BY created_at DESC, num DESC
      LIMIT 1`,
-    [actor.id],
+    [actor.id, requestedNum],
   );
   return result.rows[0] ?? null;
 }
@@ -666,7 +671,7 @@ async function purchaseProduct(args: Args, user: AuthenticatedUser | undefined) 
       `INSERT INTO produit_user
          (id, produit_id, nom, image, montant, revenu, periode, temps, taux,
           collecte, expires_at, request_id, request_version)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,now() + interval '1 day',$10,2)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,now() + interval '24 hours',$10,2)
        RETURNING num`,
       [
         actor.id,
@@ -688,110 +693,6 @@ async function purchaseProduct(args: Args, user: AuthenticatedUser | undefined) 
         product.montant,
       );
     }
-    return inserted.rows[0].num;
-  });
-}
-
-async function claimProductIncome(args: Args, user: AuthenticatedUser | undefined) {
-  const actor = requireUser(user);
-  const positionNum = amount(numberArg(args, "p_num"), "invalid_position");
-  return inTransaction(async (client) => {
-    const positionResult = await client.query<{
-      num: number;
-      revenu: number | null;
-      expires_at: Date | null;
-      temps: number | null;
-      id: string;
-    }>(
-      `SELECT num, revenu, expires_at, temps, id FROM produit_user
-       WHERE num = $1 AND id = $2 FOR UPDATE`,
-      [positionNum, actor.id],
-    );
-    const position = positionResult.rows[0];
-    if (!position) throw new RpcError("product_position_not_found", 404, "P0002");
-    if (!position.expires_at || position.expires_at > new Date()) {
-      throw new RpcError("product_income_not_due", 400, "P0001");
-    }
-    if (!position.temps || position.temps <= 0 || !position.revenu || position.revenu <= 0) {
-      throw new RpcError("invalid_product_income", 400, "22023");
-    }
-    const reward = Number(position.revenu);
-    await applyBalanceDelta(client, actor.id, reward);
-    await client.query(
-      `UPDATE "user" SET tt_revenu = coalesce(tt_revenu,0) + $1,
-       revenu_hash = coalesce(revenu_hash,0) + $1,
-       tt_revenucumule = coalesce(tt_revenucumule,0) + $1
-       WHERE id = $2`,
-      [reward, actor.id],
-    );
-    if (position.temps <= 1) {
-      await client.query("DELETE FROM produit_user WHERE num = $1", [positionNum]);
-    } else {
-      await client.query(
-        `UPDATE produit_user SET collecte = false,
-         expires_at = expires_at + interval '1 day', temps = temps - 1
-         WHERE num = $1`,
-        [positionNum],
-      );
-    }
-    return reward;
-  });
-}
-
-async function purchaseAutoInvestment(args: Args, user: AuthenticatedUser | undefined) {
-  const actor = requireUser(user);
-  const requestId = stringArg(args, "p_request_id");
-  const autoId = amount(numberArg(args, "p_auto_id"), "invalid_investment_request");
-  const investmentAmount = amount(numberArg(args, "p_amount"), "invalid_investment_request");
-  if (investmentAmount <= 0) throw new RpcError("invalid_investment_request", 400, "22023");
-  return inTransaction(async (client) => {
-    const existing = await client.query<{ num: number; auto_id: number; montant: number }>(
-      `SELECT num, auto_id, montant FROM auto_user
-       WHERE request_id = $1 AND id = $2`,
-      [requestId, actor.id],
-    );
-    if (existing.rows[0]) {
-      if (existing.rows[0].auto_id !== autoId || existing.rows[0].montant !== investmentAmount) {
-        throw new RpcError("request_id_reused_with_different_data", 400, "22023");
-      }
-      return existing.rows[0].num;
-    }
-    const planResult = await client.query<{
-      id: number;
-      nom: string | null;
-      rendement: number | null;
-      jours: number | null;
-    }>(
-      'SELECT id, nom, rendement, jours FROM "auto" WHERE id = $1 AND disponibilite IS TRUE FOR SHARE',
-      [autoId],
-    );
-    const plan = planResult.rows[0];
-    if (!plan || !plan.rendement || !plan.jours || plan.jours <= 0) {
-      throw new RpcError("investment_plan_unavailable", 404, "P0002");
-    }
-    const profileResult = await client.query<{ solde: number }>(
-      'SELECT solde FROM "user" WHERE id = $1 FOR UPDATE',
-      [actor.id],
-    );
-    if (!profileResult.rows[0]) throw new RpcError("profile_not_found", 404, "P0002");
-    const balance = Number(profileResult.rows[0].solde ?? 0);
-    if (balance < investmentAmount) throw new RpcError("solde_insuffisant", 400, "P0001");
-    const totalReturn = investmentAmount * Number(plan.rendement);
-    const profit = totalReturn - investmentAmount;
-    await applyBalanceDelta(client, actor.id, -investmentAmount);
-    await client.query(
-      `UPDATE "user" SET valeur_minage = coalesce(valeur_minage,0) + $1
-       WHERE id = $2`,
-      [investmentAmount, actor.id],
-    );
-    const inserted = await client.query<{ num: number }>(
-      `INSERT INTO auto_user
-        (id, auto_id, nom, montant, retour, cycle, expires_at,
-         statut_actif, statut_expire, benef, request_id, request_version)
-       VALUES ($1,$2,$3,$4,$5,$6,now() + ($6 * interval '1 day'),true,false,$7,$8,2)
-       RETURNING num`,
-      [actor.id, plan.id, plan.nom, investmentAmount, totalReturn, plan.jours, profit, requestId],
-    );
     return inserted.rows[0].num;
   });
 }
@@ -869,8 +770,6 @@ export const walletRpcHandlers: Record<string, RpcHandler> = {
   request_withdrawal: requestWithdrawal,
   link_bankcard: linkBankcard,
   purchase_product: purchaseProduct,
-  claim_product_income: claimProductIncome,
-  purchase_auto_investment: purchaseAutoInvestment,
   claim_daily_bonus: claimDailyBonus,
   spin_lottery: spinLottery,
   withdrawals_enabled: async () => withdrawalsEnabled(),

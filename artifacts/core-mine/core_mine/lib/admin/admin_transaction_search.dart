@@ -33,7 +33,7 @@ class _AdminTransactionSearchState extends State<AdminTransactionSearch> {
           },
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search),
-            hintText: 'ID, e-mail, téléphone ou compte',
+            hintText: 'Référence, ID, e-mail, téléphone ou compte',
             helperText: '250 dernières transactions correspondant à la recherche',
             suffixIcon: _controller.text.isEmpty ? null : IconButton(
               tooltip: 'Effacer la recherche',

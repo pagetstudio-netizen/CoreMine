@@ -2,6 +2,8 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { pool } from "@workspace/db";
 import {
   ppayCredentialForMerchant,
+  ppayProviderState,
+  ppayRequest,
   verifyPPaySignature,
   type PPayFields,
 } from "../lib/ppay";
@@ -22,6 +24,38 @@ function callbackFields(body: unknown): PPayFields {
     }
   }
   return fields;
+}
+
+async function providerConfirmsCompletion(
+  kind: "payin" | "payout",
+  credential: NonNullable<ReturnType<typeof ppayCredentialForMerchant>>,
+  merchantOrderNo: string,
+  amount: number,
+): Promise<boolean> {
+  const path = kind === "payin" ? "/api/pay/query" : "/api/payout/query";
+  const response = await ppayRequest(credential, path, {
+    mchOrderNo: merchantOrderNo,
+  });
+  const data = response.data;
+  if (!data || ppayProviderState(data) !== 2) return false;
+
+  const confirmedOrderNo = data.mchOrderNo;
+  if (
+    confirmedOrderNo !== undefined &&
+    confirmedOrderNo !== null &&
+    String(confirmedOrderNo) !== merchantOrderNo
+  ) {
+    return false;
+  }
+  const confirmedAmount = data.amount;
+  if (
+    confirmedAmount !== undefined &&
+    confirmedAmount !== null &&
+    Number(confirmedAmount) !== amount
+  ) {
+    return false;
+  }
+  return true;
 }
 
 async function handleCallback(
@@ -54,6 +88,13 @@ async function handleCallback(
   const state = Number(fields.state);
   const amount = Number(fields.amount);
   if (!Number.isInteger(state) || !Number.isInteger(amount) || amount <= 0) {
+    res.status(400).type("text/plain").send("fail");
+    return;
+  }
+  if (
+    state === 2 &&
+    !(await providerConfirmsCompletion(kind, credential, merchantOrderNo, amount))
+  ) {
     res.status(400).type("text/plain").send("fail");
     return;
   }

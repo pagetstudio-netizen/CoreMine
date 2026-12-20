@@ -15,12 +15,16 @@ Application Flutter CoreMine exécutée en aperçu web sur Replit, sans modifica
 - Backend & Auth actifs : API Node.js CoreMine + PostgreSQL Replit, avec connexion téléphone et mot de passe
 - Supabase : configuration cliente et migrations conservées pour une reconnexion future (`USE_SUPABASE_BACKEND=true`)
 - Schéma Replit : `pnpm --filter @workspace/db run push` (base de développement vide au démarrage)
-- Premier administrateur : créer le compte et terminer son profil, puis lancer `pnpm --filter @workspace/api-server run bootstrap-admin -- <téléphone>`
+- Premier administrateur : définir les secrets `INITIAL_ADMIN_PHONE` (numéro local), `INITIAL_ADMIN_COUNTRY_ISO` (code ISO, indicatif ou nom du pays actif), `INITIAL_ADMIN_PASSWORD` (12 caractères minimum) et `INITIAL_ADMIN_PIN` (6 chiffres), puis lancer une seule fois `pnpm --filter @workspace/api-server run bootstrap-admin`. La commande crée le compte, le profil et les accès admin; elle refuse de modifier un compte ou s’il existe déjà un administrateur.
+- Accès admin : le logo de la page d’accueil ouvre le panneau uniquement après vérification du rôle; le serveur continue d’exiger le rôle admin et le PIN. Le chemin du panneau reste visible dans l’application web et n’est pas traité comme un secret de sécurité.
 - Pays et opérateurs : configuration stockée dans PostgreSQL, chargée dynamiquement par le site et modifiable dans l’onglet « Pays » du panel admin.
+- Service client : canal Telegram ou WhatsApp configurable dans « Réglages » admin; aucune URL de contact par défaut dans le code, et le bouton reste masqué tant qu’il est désactivé ou sans lien valide.
+- Gains produits : crédit automatique côté serveur toutes les 24 heures, à partir de l’heure d’achat, jusqu’à la fin du cycle; aucun bouton de réclamation manuelle.
 - Catalogue initial vide : `pnpm --filter @workspace/api-server run seed-country-catalog` ajoute Togo, Bénin, Côte d’Ivoire et Cameroun avec les opérateurs validés. La commande ne remplace jamais un catalogue déjà présent; le bootstrap du premier admin initialise aussi les valeurs absentes.
-- Destinations de paiement (numéro marchand / lien) : à saisir dans le panel admin. Les catalogues `Produits` et `auto` restent à remplir avec les valeurs approuvées.
+- Destinations de paiement (numéro marchand / lien) : à saisir dans le panel admin. Le catalogue `Produits` reste à remplir avec les valeurs approuvées.
 - Serveur web de prévisualisation : Node.js (`artifacts/core-mine/server.js`) avec support des routes GoRouter
 - Sécurité API : régler `TRUST_PROXY_HOPS` selon le nombre de reverse proxies (1 par défaut) ; définir `CORS_ALLOWED_ORIGINS` avec les origines exactes si le site et l’API sont sur des domaines différents.
+- Contrôles API : RPC privés authentifiés par défaut; seules la validation du code de parrainage, la liste des pays et le lien du service client sont des lectures RPC publiques. Les écritures REST directes sont désactivées, les tables privées sont limitées au propriétaire, et les opérations admin passent par les RPC avec rôle et code d’accès. Les callbacks PPay vérifient la signature puis confirment tout succès auprès de PPay avant mise à jour.
 - Préparer un paquet déployable sur Plesk : `pnpm --filter @workspace/core-mine run build:plesk` (archive dans `generated-artifacts/coremine-plesk.zip`)
 
 ## Where things live

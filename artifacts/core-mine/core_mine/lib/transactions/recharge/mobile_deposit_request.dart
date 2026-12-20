@@ -12,6 +12,7 @@ class MobileDepositRequest {
   String? _requestId;
   String? _fingerprint;
   bool _sending = false;
+  int? lastTransactionNumber;
 
   void clearRequest() {
     _requestId = null;
@@ -26,6 +27,7 @@ class MobileDepositRequest {
     required Future<dynamic> Function(Map<String, dynamic>) send,
   }) async {
     if (_sending) return false;
+    lastTransactionNumber = null;
     final settings = await PlatformFinancialSettings.load();
     final minimum =
         PlatformFinancialSettings.integer(settings, 'min_deposit_amount');
@@ -62,6 +64,7 @@ class MobileDepositRequest {
       if (result is! num) {
         throw StateError('La demande de recharge n’a pas été confirmée.');
       }
+      lastTransactionNumber = result.toInt();
       return true;
     } finally {
       _sending = false;

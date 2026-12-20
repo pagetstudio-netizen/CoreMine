@@ -1,6 +1,10 @@
 import { pool } from "@workspace/db";
 import type { AuthenticatedUser } from "../middlewares/auth";
-import { requireUser, stringArg } from "./rpc-utils";
+import {
+  isValidSupportContactUrl,
+  requireUser,
+  stringArg,
+} from "./rpc-utils";
 
 type Args = Record<string, unknown>;
 type RpcHandler = (
@@ -9,6 +13,28 @@ type RpcHandler = (
 ) => Promise<unknown>;
 
 export const catalogRpcHandlers: Record<string, RpcHandler> = {
+  support_contact_config: async () => {
+    const result = await pool.query<{
+      enabled: boolean;
+      platform: string;
+      url: string | null;
+    }>(
+      `SELECT support_enabled AS enabled, support_platform AS platform,
+              support_url AS url
+       FROM service ORDER BY id LIMIT 1`,
+    );
+    const row = result.rows[0];
+    const platform = row?.platform === "whatsapp" ? "whatsapp" : "telegram";
+    const url = row?.url?.trim() || null;
+    const enabled = Boolean(
+      row?.enabled && url && isValidSupportContactUrl(platform, url),
+    );
+    return {
+      enabled,
+      platform,
+      url: enabled ? url : null,
+    };
+  },
   list_active_countries: async () => {
     const result = await pool.query(
       `SELECT id, nom, indicatif, code_iso, devise, symbole_devise

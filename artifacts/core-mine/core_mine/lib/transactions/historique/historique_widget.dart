@@ -3,6 +3,7 @@ import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
+import '/custom_code/site_transaction_reference.dart';
 import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Container, Image;
@@ -49,6 +50,16 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
 
     super.dispose();
   }
+
+  Widget _referenceLabel(String prefix, int number) => SelectableText(
+        'Réf. ${siteTransactionReference(prefix, number)}',
+        maxLines: 2,
+        style: const TextStyle(
+          color: Colors.white70,
+          fontSize: 9,
+          height: 1.1,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -581,6 +592,10 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                             fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                                           ),
                                                                                     ),
+                                                                                    _referenceLabel(
+                                                                                      'DEP',
+                                                                                      listViewRechargeRow.num,
+                                                                                    ),
                                                                                   ].divide(SizedBox(height: 4.0)),
                                                                                 ),
                                                                               ),
@@ -865,6 +880,10 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                     fontWeight: FlutterFlowTheme.of(context).bodyMedium.fontWeight,
                                                                                     fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                                   ),
+                                                                            ),
+                                                                            _referenceLabel(
+                                                                              'RET',
+                                                                              listViewRetraitRow.num,
                                                                             ),
                                                                           ].divide(SizedBox(height: 4.0)),
                                                                         ),
@@ -1376,6 +1395,10 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                 fontWeight: FlutterFlowTheme.of(context).bodyMedium.fontWeight,
                                                                                 fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                               ),
+                                                                        ),
+                                                                        _referenceLabel(
+                                                                          'DEP',
+                                                                          listViewRechargeRow.num,
                                                                         ),
                                                                       ].divide(SizedBox(
                                                                               height: 4.0)),
@@ -1901,6 +1924,10 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                 fontWeight: FlutterFlowTheme.of(context).bodyMedium.fontWeight,
                                                                                 fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                               ),
+                                                                        ),
+                                                                        _referenceLabel(
+                                                                          'RET',
+                                                                          listViewRetraitRow.num,
                                                                         ),
                                                                       ].divide(SizedBox(
                                                                               height: 4.0)),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '/backend/supabase/supabase.dart';
+import '/custom_code/site_transaction_reference.dart';
 import 'admin_style.dart';
 import 'admin_transaction_search.dart';
 import 'admin_user_id.dart';
@@ -253,7 +254,7 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                       ? 'Aucun dépôt validé'
                       : 'Aucun dépôt rejeté',
               message: _search.isNotEmpty
-                  ? 'Essaie un autre identifiant, e-mail, téléphone ou compte.'
+                  ? 'Essaie une autre référence, un identifiant, un e-mail, un téléphone ou un compte.'
                   : 'Les nouvelles demandes apparaîtront ici.',
             );
           }
@@ -280,7 +281,7 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                'Dépôt #${row.num}',
+                                'Dépôt ${siteTransactionReference('DEP', row.num)}',
                                 style: Theme.of(context)
                                     .textTheme
                                     .titleMedium
@@ -312,11 +313,15 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                             ],
                           ),
                           const SizedBox(height: 10),
+                          Text(
+                            'Référence CoreMine : ${row.getField<String>('site_reference') ?? siteTransactionReference('DEP', row.num)}',
+                          ),
+                          const SizedBox(height: 10),
                           Text('Réseau : ${row.reseau ?? '—'}'),
                           if (row.reseau == 'PPay') ...[
                             const SizedBox(height: 8),
                             Text('Pays PPay : ${row.ppayCountryIso ?? row.getField<String>('pays') ?? '—'}'),
-                            Text('Référence site : ${row.ppayMerchantOrderNo ?? 'pas encore envoyée'}'),
+                            Text('Référence marchand : ${row.ppayMerchantOrderNo ?? 'pas encore envoyée'}'),
                             Text('Référence fournisseur : ${row.ppayProviderOrderId ?? '—'}'),
                             Text('Statut fournisseur : ${_ppayStatus(row.ppayState?.toString())}'),
                             if (row.ppayErrorMessage?.isNotEmpty == true)
@@ -641,7 +646,7 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                       ? 'Aucun retrait validé'
                       : 'Aucun retrait rejeté',
               message: _search.isNotEmpty
-                  ? 'Essaie un autre identifiant, e-mail, téléphone ou compte.'
+                  ? 'Essaie une autre référence, un identifiant, un e-mail, un téléphone ou un compte.'
                   : 'Les nouvelles demandes apparaîtront ici.',
             );
           }
@@ -671,7 +676,7 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                'Retrait #${row.num}',
+                                'Retrait ${siteTransactionReference('RET', row.num)}',
                                 style: Theme.of(context)
                                     .textTheme
                                     .titleMedium
@@ -703,11 +708,15 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                             ],
                           ),
                           const SizedBox(height: 10),
+                          Text(
+                            'Référence CoreMine : ${row.getField<String>('site_reference') ?? siteTransactionReference('RET', row.num)}',
+                          ),
+                          const SizedBox(height: 10),
                           Text('Méthode : ${row.methode ?? '—'}'),
                           if (row.ppayMerchantOrderNo != null) ...[
                             const SizedBox(height: 8),
                             Text('Pays PPay : ${row.ppayCountryIso ?? '—'}'),
-                            Text('Référence site : ${row.ppayMerchantOrderNo}'),
+                            Text('Référence marchand : ${row.ppayMerchantOrderNo}'),
                             Text('Référence fournisseur : ${row.ppayProviderOrderId ?? '—'}'),
                             Text('Statut fournisseur : ${_ppayStatus(row.ppayState?.toString())}'),
                             if (row.ppayErrorMessage?.isNotEmpty == true)

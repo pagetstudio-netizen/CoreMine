@@ -273,16 +273,13 @@ router.post("/auth/v1/token", authIpRateLimit, async (req, res, next) => {
   }
 });
 
-router.post("/auth/v1/logout", optionalAuth, async (req, res, next) => {
+router.post("/auth/v1/logout", optionalAuth, requireAuth, async (req, res, next) => {
   try {
-    const token = bearerToken(req.header("authorization"));
-    const claims = token ? verifyAccessToken(token) : null;
-    if (claims) {
-      await pool.query(
-        "UPDATE auth_sessions SET revoked_at = now() WHERE id = $1",
-        [claims.sid],
-      );
-    }
+    await pool.query(
+      `UPDATE auth_sessions SET revoked_at = now()
+       WHERE id = $1 AND account_id = $2`,
+      [req.authUser!.sessionId, req.authUser!.id],
+    );
     res.status(204).end();
   } catch (error) {
     next(error);

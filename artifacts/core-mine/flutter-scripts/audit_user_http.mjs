@@ -23,7 +23,7 @@ async function request(path, { role = 'user', body, method = 'GET' } = {}) {
 }
 
 for (const table of ['user', 'recharge', 'retrait', 'bankcard',
-  'produit_user', 'auto_user', 'gains_cm', 'bonus_user']) {
+  'produit_user', 'gains_cm', 'bonus_user']) {
   for (const role of ['anonymous', 'user']) {
     const filter = role === 'user' ? `&id=neq.${session.userId}` : '';
     const result = await request(`/rest/v1/${table}?select=id&limit=1${filter}`,

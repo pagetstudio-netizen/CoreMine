@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '/backend/supabase/supabase.dart';
 import '/custom_code/platform_financial_settings.dart';
 import 'admin_style.dart';
+import 'admin_support_contact_settings_card.dart';
 
 class AdminFinancialSettingsTab extends StatefulWidget {
   const AdminFinancialSettingsTab({super.key});
@@ -56,8 +57,7 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
     super.dispose();
   }
 
-  int _integer(dynamic value) =>
-      int.tryParse(value?.toString() ?? '') ?? 0;
+  int _integer(dynamic value) => int.tryParse(value?.toString() ?? '') ?? 0;
 
   Future<void> _load() async {
     setState(() {
@@ -71,14 +71,10 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
         _minDeposit.text = settings['min_deposit_amount'].toString();
         _minWithdrawal.text = settings['min_withdrawal_amount'].toString();
         _withdrawalFee.text = settings['withdrawal_fee_percent'].toString();
-        _referralLevel1.text =
-            settings['referral_level_1_percent'].toString();
-        _referralLevel2.text =
-            settings['referral_level_2_percent'].toString();
-        _referralLevel3.text =
-            settings['referral_level_3_percent'].toString();
-        _maxWithdrawals.text =
-            settings['max_withdrawals_per_day'].toString();
+        _referralLevel1.text = settings['referral_level_1_percent'].toString();
+        _referralLevel2.text = settings['referral_level_2_percent'].toString();
+        _referralLevel3.text = settings['referral_level_3_percent'].toString();
+        _maxWithdrawals.text = settings['max_withdrawals_per_day'].toString();
         _startTime.text = settings['withdrawal_start_time'].toString();
         _endTime.text = settings['withdrawal_end_time'].toString();
         _timezone.text = settings['withdrawal_timezone'].toString();
@@ -114,8 +110,7 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
   }
 
   String? _validateTime(String? value) {
-    if (!RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$')
-        .hasMatch(value?.trim() ?? '')) {
+    if (!RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(value?.trim() ?? '')) {
       return 'Utilise le format HH:MM, par exemple 08:00.';
     }
     return null;
@@ -200,7 +195,8 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
       return;
     }
     if (_startTime.text.trim().compareTo(_endTime.text.trim()) >= 0) {
-      setState(() => _error = 'L’heure de fin doit être après l’heure de début.');
+      setState(
+          () => _error = 'L’heure de fin doit être après l’heure de début.');
       return;
     }
 
@@ -448,6 +444,8 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
                     label: Text(_saving ? 'Enregistrement…' : 'Enregistrer'),
                   ),
                 ),
+                const SizedBox(height: 24),
+                const AdminSupportContactSettingsCard(),
               ],
             ),
           ),

@@ -23,48 +23,6 @@ export const application = pgTable("application", {
   lien: text("lien"),
 });
 
-export const auto = pgTable("auto", {
-  id: serial("id").primaryKey(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  nom: text("nom"),
-  taux: text("taux"),
-  rendement: real("rendement"),
-  jours: integer("jours"),
-  disponibilite: boolean("disponibilite").default(true),
-});
-
-export const autoUser = pgTable(
-  "auto_user",
-  {
-    num: serial("num").primaryKey(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    id: uuid("id").references(() => authAccounts.id, { onDelete: "cascade" }),
-    nom: text("nom"),
-    montant: integer("montant"),
-    retour: real("retour"),
-    cycle: integer("cycle"),
-    expiresAt: timestamp("expires_at", { withTimezone: true }),
-    statutActif: boolean("statut_actif").default(true),
-    statutExpire: boolean("statut_expire").default(false),
-    benef: real("benef").default(0),
-    autoId: integer("auto_id").references(() => auto.id, {
-      onDelete: "set null",
-    }),
-    requestId: uuid("request_id"),
-    requestVersion: integer("request_version").default(1).notNull(),
-  },
-  (table) => ({
-    ownerIdx: index("auto_user_owner_idx").on(table.id, table.createdAt),
-    requestUnique: uniqueIndex("auto_user_request_id_unique").on(
-      table.requestId,
-    ),
-  }),
-);
-
 export const bonusJour = pgTable("bonus_jour", {
   id: serial("id").primaryKey(),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -250,6 +208,9 @@ export const service = pgTable("service", {
   whatsappGroup: text("whatsapp_group"),
   telegram: text("telegram"),
   telegramGroup: text("telegram_group"),
+  supportEnabled: boolean("support_enabled").default(false).notNull(),
+  supportPlatform: text("support_platform").default("telegram").notNull(),
+  supportUrl: text("support_url"),
 });
 
 export const vReseauUtilisateur = pgView("v_reseau_utilisateur", {

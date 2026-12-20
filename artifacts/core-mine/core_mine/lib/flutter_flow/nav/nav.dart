@@ -117,37 +117,6 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => HomeWidget(),
         ),
         FFRoute(
-          name: P2pWidget.routeName,
-          path: P2pWidget.routePath,
-          builder: (context, params) => P2pWidget(),
-        ),
-        FFRoute(
-          name: P2pdetailsWidget.routeName,
-          path: P2pdetailsWidget.routePath,
-          builder: (context, params) => P2pdetailsWidget(
-            autoId: params.getParam(
-              'autoId',
-              ParamType.int,
-            ),
-            nom: params.getParam(
-              'nom',
-              ParamType.String,
-            ),
-            cycle: params.getParam(
-              'cycle',
-              ParamType.int,
-            ),
-            taux: params.getParam(
-              'taux',
-              ParamType.String,
-            ),
-            rendement: params.getParam(
-              'rendement',
-              ParamType.double,
-            ),
-          ),
-        ),
-        FFRoute(
           name: ConfirmAchatWidget.routeName,
           path: ConfirmAchatWidget.routePath,
           builder: (context, params) => ConfirmAchatWidget(
@@ -475,7 +444,6 @@ class FFRoute {
           // platform-view transition should delay the new tab.
           if ({
             HomeWidget.routeName,
-            P2pWidget.routeName,
             MinerWidget.routeName,
             CommunauteWidget.routeName,
             ActifsWidget.routeName,

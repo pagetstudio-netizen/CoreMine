@@ -244,10 +244,6 @@ dynamic deserializeParam<T>(
             return ProduitsRow(data);
           case ApplicationRow:
             return ApplicationRow(data);
-          case AutoRow:
-            return AutoRow(data);
-          case AutoUserRow:
-            return AutoUserRow(data);
           case BonusJourRow:
             return BonusJourRow(data);
           case BonusUserRow:

@@ -181,6 +181,40 @@ export function booleanArg(
   return value;
 }
 
+export function isValidSupportContactUrl(
+  platform: string,
+  value: string,
+): boolean {
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.port !== "" ||
+      value.length > 500
+    ) {
+      return false;
+    }
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+    const allowedHosts =
+      platform === "telegram"
+        ? new Set(["t.me", "telegram.me"])
+        : platform === "whatsapp"
+          ? new Set([
+              "wa.me",
+              "api.whatsapp.com",
+              "chat.whatsapp.com",
+              "whatsapp.com",
+              "www.whatsapp.com",
+            ])
+          : new Set<string>();
+    return allowedHosts.has(hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function inTransaction<T>(
   fn: (client: QueryRunner) => Promise<T>,
 ): Promise<T> {

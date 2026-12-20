@@ -3,8 +3,6 @@ export '/admin/balance_admin_widget.dart' show BalanceAdminWidget;
 export '/auth/register/register_widget.dart' show RegisterWidget;
 export '/auth/login/login_widget.dart' show LoginWidget;
 export '/menu/home/home_widget.dart' show HomeWidget;
-export '/menu/p2p/p2p_widget.dart' show P2pWidget;
-export '/autres/p2pdetails/p2pdetails_widget.dart' show P2pdetailsWidget;
 export '/autres/confirm_achat/confirm_achat_widget.dart'
     show ConfirmAchatWidget;
 export '/menu/miner/miner_widget.dart' show MinerWidget;

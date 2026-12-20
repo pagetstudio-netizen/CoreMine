@@ -5,6 +5,7 @@ import {
   applyBalanceDelta,
   booleanArg,
   inTransaction,
+  isValidSupportContactUrl,
   numberArg,
   recordAdminAction,
   requireAdmin,
@@ -294,7 +295,7 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         `INSERT INTO produit_user
           (id, produit_id, nom, image, montant, revenu, periode, temps, taux,
            collecte, expires_at, request_id, request_version)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,now() + interval '1 day',$10,2)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,now() + interval '24 hours',$10,2)
          RETURNING num`,
         [userId, row.id, row.nom_produits, row.image, row.montant, row.revenus,
           row.periode, row.temps, row.taux, randomUUID()],
@@ -543,7 +544,8 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const status = stringArg(args, "p_status") ?? "";
       const search = stringArg(args, "p_search", false)?.trim() || null;
       const result = await client.query(
-        `SELECT r.num, r.created_at, r.id, u.email, u.pays,
+        `SELECT r.num, 'DEP-' || lpad(r.num::text, 6, '0') AS site_reference,
+          r.created_at, r.id, u.email, u.pays,
           r.montant, r.numero_compte, r.reseau, r.traitement, r.termine, r.rejete,
           r.ppay_country_iso, r.ppay_merchant_order_no, r.ppay_provider_order_id,
           r.ppay_state, r.ppay_pay_data_type, r.ppay_pay_data,
@@ -558,7 +560,8 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
            ELSE false END
          AND ($2::text IS NULL OR r.id::text ILIKE '%' || $2 || '%'
            OR coalesce(u.email,'') ILIKE '%' || $2 || '%'
-           OR r.numero_compte ILIKE '%' || $2 || '%')
+            OR r.numero_compte ILIKE '%' || $2 || '%'
+            OR ('DEP-' || lpad(r.num::text, 6, '0')) ILIKE '%' || $2 || '%')
          ORDER BY r.created_at DESC, r.num DESC LIMIT 250`,
         [status, search],
       );
@@ -602,7 +605,8 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const status = stringArg(args, "p_status") ?? "";
       const search = stringArg(args, "p_search", false)?.trim() || null;
       const result = await client.query(
-        `SELECT r.num, r.created_at, r.id, u.email, u.pays,
+        `SELECT r.num, 'RET-' || lpad(r.num::text, 6, '0') AS site_reference,
+          r.created_at, r.id, u.email, u.pays,
           r.montant, r.methode, r.adresse, r.traitement, r.termine, r.rejete,
           r.frais, r.montant_net, r.ppay_country_iso, r.ppay_merchant_order_no,
           r.ppay_provider_order_id, r.ppay_state, r.ppay_channel_order_no,
@@ -617,7 +621,8 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
            ELSE false END
          AND ($2::text IS NULL OR r.id::text ILIKE '%' || $2 || '%'
            OR coalesce(u.email,'') ILIKE '%' || $2 || '%'
-           OR r.adresse ILIKE '%' || $2 || '%')
+            OR r.adresse ILIKE '%' || $2 || '%'
+            OR ('RET-' || lpad(r.num::text, 6, '0')) ILIKE '%' || $2 || '%')
          ORDER BY r.created_at DESC, r.num DESC LIMIT 250`,
         [status, search],
       );
@@ -924,5 +929,74 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         { operator_id: operatorId, country_id: result.rows[0].pays_id, enabled },
       );
       return true;
+    }),
+  admin_get_support_contact_settings: async (_args, user) => {
+    await requireAdmin(pool, user, true);
+    const result = await pool.query<{
+      enabled: boolean;
+      platform: string;
+      url: string | null;
+    }>(
+      `SELECT support_enabled AS enabled, support_platform AS platform,
+              support_url AS url
+       FROM service ORDER BY id LIMIT 1`,
+    );
+    return (
+      result.rows[0] ?? {
+        enabled: false,
+        platform: "telegram",
+        url: null,
+      }
+    );
+  },
+  admin_update_support_contact: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const enabled = booleanArg(args, "p_enabled") ?? false;
+      const platform =
+        stringArg(args, "p_platform")?.trim().toLowerCase() ?? "";
+      const url = stringArg(args, "p_url", false)?.trim() || null;
+
+      if (platform !== "telegram" && platform !== "whatsapp") {
+        throw new RpcError("invalid_support_platform", 400, "22023");
+      }
+      if (enabled && !url) {
+        throw new RpcError("support_link_required", 400, "22023");
+      }
+      if (enabled && url && !isValidSupportContactUrl(platform, url)) {
+        throw new RpcError("invalid_support_url", 400, "22023");
+      }
+
+      await client.query(
+        `SELECT pg_advisory_xact_lock(
+           hashtext('coremine_support_contact_settings')::bigint
+         )`,
+      );
+      const current = await client.query<{ id: number }>(
+        "SELECT id FROM service ORDER BY id LIMIT 1 FOR UPDATE",
+      );
+      if (current.rows[0]) {
+        await client.query(
+          `UPDATE service
+           SET support_enabled = $2, support_platform = $3, support_url = $4
+           WHERE id = $1`,
+          [current.rows[0].id, enabled, platform, url],
+        );
+      } else {
+        await client.query(
+          `INSERT INTO service (support_enabled, support_platform, support_url)
+           VALUES ($1, $2, $3)`,
+          [enabled, platform, url],
+        );
+      }
+
+      await recordAdminAction(
+        client,
+        actor.id,
+        null,
+        "support_contact_settings_updated",
+        { enabled, platform },
+      );
+      return { enabled, platform, url };
     }),
 };

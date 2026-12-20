@@ -90,7 +90,7 @@ const login = await snapshot('browser-after-login');
 const report = [{ step: 'normal-login', ...login }];
 console.log(JSON.stringify(report[0]));
 if (login.route !== '/login' && login.route !== '/') {
-  for (const route of ['/home', '/p2p', '/miner', '/communaute',
+  for (const route of ['/home', '/miner', '/communaute',
     '/actifs', '/recharge', '/retrait', '/historique', '/admin/balances']) {
     await cdp('Page.navigate', { url: base + route });
     await delay(2200);

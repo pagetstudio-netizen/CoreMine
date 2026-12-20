@@ -1,6 +1,6 @@
 export const DEFAULT_PLATFORM_SETTINGS = {
   min_deposit_amount: 3000,
-  min_withdrawal_amount: 1500,
+  min_withdrawal_amount: 1000,
   withdrawal_fee_percent: 10,
   referral_level_1_percent: 20,
   referral_level_2_percent: 3,

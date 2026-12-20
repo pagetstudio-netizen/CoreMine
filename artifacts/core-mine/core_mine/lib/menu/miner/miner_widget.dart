@@ -3,7 +3,6 @@ import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
-import '/notifications/confirm_collect/confirm_collect_widget.dart';
 import '/components/profile_page_feedback.dart';
 import 'dart:ui';
 import '/custom_code/widgets/index.dart' as custom_widgets;
@@ -1302,82 +1301,23 @@ class _MinerWidgetState extends State<MinerWidget> {
                                                                           mainAxisSize:
                                                                               MainAxisSize.max,
                                                                           children: [
-                                                                            FFButtonWidget(
-                                                                              onPressed: (listViewProduitUserRow.expiresAt?.isAfter(DateTime.now()) ?? true)
-                                                                                  ? null
-                                                                                  : () async {
-                                                                                      if (listViewProduitUserRow.temps! > 1) {
-                                                                                        await showModalBottomSheet(
-                                                                                          isScrollControlled: true,
-                                                                                          backgroundColor: Colors.transparent,
-                                                                                          enableDrag: false,
-                                                                                          context: context,
-                                                                                          builder: (context) {
-                                                                                            return GestureDetector(
-                                                                                              onTap: () {
-                                                                                                FocusScope.of(context).unfocus();
-                                                                                                FocusManager.instance.primaryFocus?.unfocus();
-                                                                                              },
-                                                                                              child: Padding(
-                                                                                                padding: MediaQuery.viewInsetsOf(context),
-                                                                                                child: Container(
-                                                                                                  height: 280.0,
-                                                                                                  child: ConfirmCollectWidget(
-                                                                                                    salaire: listViewProduitUserRow.revenu!,
-                                                                                                    image: listViewProduitUserRow.image!,
-                                                                                                  ),
-                                                                                                ),
-                                                                                              ),
-                                                                                            );
-                                                                                          },
-                                                                                        ).then((value) => safeSetState(() {}));
-                                                                                      }
-
-                                                                                      try {
-                                                                                        await SupaFlow.client.rpc(
-                                                                                          'claim_product_income',
-                                                                                          params: {
-                                                                                            'p_num': listViewProduitUserRow.num,
-                                                                                          },
-                                                                                        );
-                                                                                        safeSetState(() => _model.requestCompleter2 = null);
-                                                                                        safeSetState(() => _model.requestCompleter1 = null);
-                                                                                        await _model.waitForRequestCompleted2();
-                                                                                        await _model.waitForRequestCompleted1();
-                                                                                      } catch (error) {
-                                                                                        if (!context.mounted) return;
-                                                                                        final message = error.toString().contains('product_income_not_due') ? 'Le revenu de ce produit n’est pas encore disponible.' : 'Impossible de recevoir ce revenu pour le moment.';
-                                                                                        ScaffoldMessenger.of(context).showSnackBar(
-                                                                                          SnackBar(content: Text(message)),
-                                                                                        );
-                                                                                      }
-                                                                                    },
-                                                                              text: FFLocalizations.of(context).getText(
-                                                                                'q9jj5gd2' /* Recevoir */,
-                                                                              ),
-                                                                              options: FFButtonOptions(
-                                                                                height: 30.0,
-                                                                                padding: EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 0.0),
-                                                                                iconAlignment: IconAlignment.start,
-                                                                                iconPadding: EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 0.0),
-                                                                                color: FlutterFlowTheme.of(context).success,
-                                                                                textStyle: FlutterFlowTheme.of(context).titleSmall.override(
-                                                                                      font: GoogleFonts.interTight(
-                                                                                        fontWeight: FontWeight.w600,
-                                                                                        fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                                                                                      ),
-                                                                                      color: Colors.black,
-                                                                                      fontSize: 15.0,
-                                                                                      letterSpacing: 0.0,
-                                                                                      fontWeight: FontWeight.w600,
-                                                                                      fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
+                                                                            Icon(
+                                                                              Icons.autorenew,
+                                                                              color: FlutterFlowTheme.of(context).success,
+                                                                              size: 16.0,
+                                                                            ),
+                                                                            const SizedBox(width: 5.0),
+                                                                            Text(
+                                                                              FFLocalizations.of(context).languageCode == 'fr' ? 'Crédit auto. / 24 h' : 'Auto credit / 24 h',
+                                                                              style: FlutterFlowTheme.of(context).bodyMedium.override(
+                                                                                    font: GoogleFonts.inter(
+                                                                                      fontWeight: FontWeight.w500,
                                                                                     ),
-                                                                                elevation: 0.0,
-                                                                                borderRadius: BorderRadius.circular(15.0),
-                                                                                disabledColor: FlutterFlowTheme.of(context).secondaryText,
-                                                                                disabledTextColor: Color(0x9F000000),
-                                                                              ),
-                                                                              showLoadingIndicator: false,
+                                                                                    color: FlutterFlowTheme.of(context).success,
+                                                                                    fontSize: 11.0,
+                                                                                    letterSpacing: 0.0,
+                                                                                    fontWeight: FontWeight.w500,
+                                                                                  ),
                                                                             ),
                                                                           ],
                                                                         ),
@@ -1531,76 +1471,6 @@ class _MinerWidgetState extends State<MinerWidget> {
                                               FFLocalizations.of(context)
                                                   .getText(
                                                 'owpcv27c' /* Accueil */,
-                                              ),
-                                              style:
-                                                  FlutterFlowTheme.of(context)
-                                                      .bodyMedium
-                                                      .override(
-                                                        font: GoogleFonts.inter(
-                                                          fontWeight:
-                                                              FlutterFlowTheme.of(
-                                                                      context)
-                                                                  .bodyMedium
-                                                                  .fontWeight,
-                                                          fontStyle:
-                                                              FlutterFlowTheme.of(
-                                                                      context)
-                                                                  .bodyMedium
-                                                                  .fontStyle,
-                                                        ),
-                                                        color:
-                                                            FlutterFlowTheme.of(
-                                                                    context)
-                                                                .secondaryText,
-                                                        fontSize: 11.0,
-                                                        letterSpacing: 0.0,
-                                                        fontWeight:
-                                                            FlutterFlowTheme.of(
-                                                                    context)
-                                                                .bodyMedium
-                                                                .fontWeight,
-                                                        fontStyle:
-                                                            FlutterFlowTheme.of(
-                                                                    context)
-                                                                .bodyMedium
-                                                                .fontStyle,
-                                                      ),
-                                            ),
-                                          ].divide(SizedBox(height: 3.0)),
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: InkWell(
-                                        splashColor: Colors.transparent,
-                                        focusColor: Colors.transparent,
-                                        hoverColor: Colors.transparent,
-                                        highlightColor: Colors.transparent,
-                                        onTap: () async {
-                                          context.goNamed(P2pWidget.routeName);
-                                        },
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.max,
-                                          children: [
-                                            Container(
-                                              width: 25.0,
-                                              height: 25.0,
-                                              decoration: BoxDecoration(
-                                                color: Color(0x00FFFFFF),
-                                                image: DecorationImage(
-                                                  fit: BoxFit.contain,
-                                                  image: Image.asset(
-                                                    'assets/images/tarBar3.png',
-                                                  ).image,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(0.0),
-                                              ),
-                                            ),
-                                            Text(
-                                              FFLocalizations.of(context)
-                                                  .getText(
-                                                'ruedhv7m' /* P2P */,
                                               ),
                                               style:
                                                   FlutterFlowTheme.of(context)

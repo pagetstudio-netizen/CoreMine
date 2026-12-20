@@ -7,8 +7,6 @@ export 'table.dart';
 
 export 'tables/produits.dart';
 export 'tables/application.dart';
-export 'tables/auto.dart';
-export 'tables/auto_user.dart';
 export 'tables/bonus_jour.dart';
 export 'tables/bonus_user.dart';
 export 'tables/bankcard.dart';

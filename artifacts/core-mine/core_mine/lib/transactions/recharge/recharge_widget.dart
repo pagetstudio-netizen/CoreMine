@@ -9,7 +9,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '/backend/supabase/supabase.dart';
 import '/custom_code/country_payment_directory.dart';
+import '/custom_code/payment_navigation.dart';
 import '/notifications/pays/pays_widget.dart';
+import '/custom_code/site_transaction_reference.dart';
 import 'recharge_model.dart';
 import 'mobile_deposit_request.dart';
 import '/custom_code/platform_financial_settings.dart';
@@ -35,6 +37,12 @@ class _RechargeWidgetState extends State<RechargeWidget> {
   Map<String, dynamic>? _registeredCountry;
   Map<String, dynamic>? _latestPPayDeposit;
   Timer? _depositStatusTimer;
+  bool _depositAmountEdited = false;
+
+  List<int> get _quickDepositAmounts {
+    final minimum = _minimumDepositAmount ?? 3000;
+    return [minimum, minimum * 2, minimum * 5, minimum * 10];
+  }
 
   @override
   void initState() {
@@ -43,10 +51,7 @@ class _RechargeWidgetState extends State<RechargeWidget> {
 
     _model.textController ??= TextEditingController();
     _model.textFieldFocusNode ??= FocusNode();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {
-          _model.textController?.text = '16500';
-        }));
+    _model.textController?.text = '3000';
     _loadMinimumDeposit();
     _loadRegistrationCountry();
     _depositStatusTimer = Timer.periodic(
@@ -60,7 +65,14 @@ class _RechargeWidgetState extends State<RechargeWidget> {
       final settings = await PlatformFinancialSettings.load();
       final minimum =
           PlatformFinancialSettings.integer(settings, 'min_deposit_amount');
-      if (mounted) setState(() => _minimumDepositAmount = minimum);
+      if (mounted) {
+        setState(() {
+          _minimumDepositAmount = minimum;
+          if (!_depositAmountEdited) {
+            _model.textController?.text = minimum.toString();
+          }
+        });
+      }
       return minimum;
     } catch (_) {
       return null;
@@ -85,9 +97,14 @@ class _RechargeWidgetState extends State<RechargeWidget> {
     }
   }
 
-  Future<void> _loadLatestPPayDeposit() async {
+  Future<void> _loadLatestPPayDeposit({int? transactionNumber}) async {
     try {
-      final result = await SupaFlow.client.rpc('my_ppay_deposit_status');
+      final result = transactionNumber == null
+          ? await SupaFlow.client.rpc('my_ppay_deposit_status')
+          : await SupaFlow.client.rpc(
+              'my_ppay_deposit_status',
+              params: {'p_num': transactionNumber},
+            );
       if (!mounted) return;
       setState(() {
         _latestPPayDeposit =
@@ -150,14 +167,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
   }
 
   Future<void> _submitPpayDeposit() async {
-    final minimum = await _loadMinimumDeposit();
-    if (minimum == null) {
-      _showDepositMessage('Impossible de charger le minimum de dépôt.');
-      return;
-    }
     final amount = int.tryParse(_model.textController?.text.trim() ?? '');
-    if (amount == null || amount < minimum) {
-      _showDepositMessage('Le montant minimum de dépôt est de $minimum FCFA.');
+    if (amount == null) {
+      _showDepositMessage('Saisissez un montant valide.');
       return;
     }
     final countryIso = _registeredCountryIso();
@@ -165,8 +177,23 @@ class _RechargeWidgetState extends State<RechargeWidget> {
       _showDepositMessage('Impossible de déterminer le pays de votre inscription.');
       return;
     }
+
+    // Reserve a browser tab while the click still has user activation.
+    final paymentNavigation = reservePaymentNavigation();
     setState(() => _submittingDeposit = true);
     try {
+      final minimum = await _loadMinimumDeposit();
+      if (minimum == null) {
+        paymentNavigation?.close();
+        _showDepositMessage('Impossible de charger le minimum de dépôt.');
+        return;
+      }
+      if (amount < minimum) {
+        paymentNavigation?.close();
+        _showDepositMessage('Le montant minimum de dépôt est de $minimum FCFA.');
+        return;
+      }
+
       final saved = await _depositRequest.submit(
         amount: amount,
         number: '',
@@ -177,15 +204,44 @@ class _RechargeWidgetState extends State<RechargeWidget> {
           params: params,
         ),
       );
-      if (!saved) return;
+      if (!saved) {
+        paymentNavigation?.close();
+        return;
+      }
+      final transactionNumber = _depositRequest.lastTransactionNumber;
+      if (transactionNumber == null) {
+        paymentNavigation?.close();
+        _showDepositMessage('La référence du dépôt est indisponible.');
+        return;
+      }
       _depositRequest.clearRequest();
-      await _loadLatestPPayDeposit();
-      if (mounted) {
+      await _loadLatestPPayDeposit(transactionNumber: transactionNumber);
+      final paymentLink = _validPaymentLink(
+        _latestPPayDeposit?['ppay_pay_data']?.toString() ?? '',
+      );
+      if (paymentLink == null) {
+        paymentNavigation?.close();
         _showDepositMessage(
-          'Demande transmise à PPay. Suivez les instructions affichées pour terminer le paiement.',
+          'Demande créée. Le lien de paiement n’est pas disponible pour le moment.',
         );
+        return;
+      }
+
+      if (paymentNavigation != null) {
+        if (!paymentNavigation.open(paymentLink)) {
+          paymentNavigation.close();
+          _showDepositMessage('Impossible d’ouvrir la page de paiement.');
+          return;
+        }
+      } else if (!await _openPaymentLink(paymentLink)) {
+        return;
+      }
+
+      if (mounted) {
+        _showDepositMessage('Demande créée. La page de paiement s’ouvre.');
       }
     } catch (error) {
+      paymentNavigation?.close();
       final errorText = error.toString();
       final currentMinimum = errorText.contains('minimum_recharge_not_met')
           ? await _loadMinimumDeposit()
@@ -193,10 +249,10 @@ class _RechargeWidgetState extends State<RechargeWidget> {
       final message = errorText.contains('deposit_country_must_match_registration')
           ? 'Utilisez le pays sélectionné lors de votre inscription.'
           : errorText.contains('ppay_customer_phone_invalid_')
-              ? 'Le numéro de votre inscription ne respecte pas le format requis par PPay pour ce pays.'
+              ? 'Le numéro de votre inscription ne respecte pas le format requis pour ce pays.'
               : errorText.contains('ppay_provider') ||
                       errorText.contains('ppay_credentials_missing')
-                  ? 'Impossible de démarrer le paiement PPay. Réessaie plus tard.'
+                  ? 'Impossible de démarrer le paiement. Réessaie plus tard.'
           : currentMinimum != null
               ? 'Le montant minimum de dépôt est de $currentMinimum FCFA.'
               : 'Impossible d’envoyer la demande de dépôt. Réessaie.';
@@ -206,12 +262,26 @@ class _RechargeWidgetState extends State<RechargeWidget> {
     }
   }
 
-  Future<void> _openPaymentLink(String link) async {
+  String? _validPaymentLink(String link) {
     final uri = Uri.tryParse(link);
     if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty) {
+      return null;
+    }
+    return uri.toString();
+  }
+
+  Future<bool> _openPaymentLink(String link) async {
+    final uri = Uri.tryParse(link);
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty ||
         !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       _showDepositMessage('Impossible d’ouvrir le lien de paiement.');
+      return false;
     }
+    return true;
   }
 
   void _showDepositMessage(String message) {
@@ -234,14 +304,11 @@ class _RechargeWidgetState extends State<RechargeWidget> {
   Widget _ppayDepositStatusCard() {
     final deposit = _latestPPayDeposit;
     if (deposit == null) return const SizedBox.shrink();
-    final payData = deposit['ppay_pay_data']?.toString() ?? '';
-    final uri = Uri.tryParse(payData);
-    final canOpenPayment = uri != null &&
-        (uri.scheme == 'https' || uri.scheme == 'http') &&
-        payData.isNotEmpty;
-    final ref = deposit['ppay_provider_order_id']?.toString() ??
-        deposit['ppay_merchant_order_no']?.toString() ??
-        'En attente de référence PPay';
+    final transactionNumber =
+        int.tryParse(deposit['num']?.toString() ?? '');
+    final reference = transactionNumber == null
+        ? 'en attente'
+        : siteTransactionReference('DEP', transactionNumber);
     return Card(
       color: const Color(0xB014181B),
       child: Padding(
@@ -258,17 +325,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Référence PPay : $ref',
+              'Référence : $reference',
               style: const TextStyle(color: Colors.white70, fontSize: 12),
             ),
-            if (canOpenPayment) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => _openPaymentLink(payData),
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Ouvrir le paiement PPay'),
-              ),
-            ],
           ],
         ),
       ),
@@ -524,6 +583,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                                     textAlign: TextAlign.start,
                                                     keyboardType:
                                                         TextInputType.number,
+                                                    onChanged: (_) =>
+                                                        _depositAmountEdited =
+                                                            true,
                                                     cursorColor:
                                                         FlutterFlowTheme.of(
                                                                 context)
@@ -677,7 +739,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                           onTap: () async {
                                             safeSetState(() {
                                               _model.textController?.text =
-                                                  '16500';
+                                                  _quickDepositAmounts[0]
+                                                      .toString();
+                                              _depositAmountEdited = true;
                                             });
                                           },
                                           child: Container(
@@ -692,10 +756,8 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                               alignment: AlignmentDirectional(
                                                   0.0, 0.0),
                                               child: Text(
-                                                FFLocalizations.of(context)
-                                                    .getText(
-                                                  'i3wnhj1u' /* 16500 */,
-                                                ),
+                                                _quickDepositAmounts[0]
+                                                    .toString(),
                                                 style: FlutterFlowTheme.of(
                                                         context)
                                                     .bodyMedium
@@ -743,7 +805,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                           onTap: () async {
                                             safeSetState(() {
                                               _model.textController?.text =
-                                                  '35000';
+                                                  _quickDepositAmounts[1]
+                                                      .toString();
+                                              _depositAmountEdited = true;
                                             });
                                           },
                                           child: Container(
@@ -758,10 +822,8 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                               alignment: AlignmentDirectional(
                                                   0.0, 0.0),
                                               child: Text(
-                                                FFLocalizations.of(context)
-                                                    .getText(
-                                                  'shpyykif' /* 35000 */,
-                                                ),
+                                                _quickDepositAmounts[1]
+                                                    .toString(),
                                                 style: FlutterFlowTheme.of(
                                                         context)
                                                     .bodyMedium
@@ -821,7 +883,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                         onTap: () async {
                                           safeSetState(() {
                                             _model.textController?.text =
-                                                '80000';
+                                                _quickDepositAmounts[2]
+                                                    .toString();
+                                            _depositAmountEdited = true;
                                           });
                                         },
                                         child: Container(
@@ -836,10 +900,8 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                             alignment:
                                                 AlignmentDirectional(0.0, 0.0),
                                             child: Text(
-                                              FFLocalizations.of(context)
-                                                  .getText(
-                                                's691e1uy' /* 80000 */,
-                                              ),
+                                              _quickDepositAmounts[2]
+                                                  .toString(),
                                               style:
                                                   FlutterFlowTheme.of(context)
                                                       .bodyMedium
@@ -887,7 +949,9 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                         onTap: () async {
                                           safeSetState(() {
                                             _model.textController?.text =
-                                                '160000';
+                                                _quickDepositAmounts[3]
+                                                    .toString();
+                                            _depositAmountEdited = true;
                                           });
                                         },
                                         child: Container(
@@ -902,10 +966,8 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                             alignment:
                                                 AlignmentDirectional(0.0, 0.0),
                                             child: Text(
-                                              FFLocalizations.of(context)
-                                                  .getText(
-                                                '33m7bclj' /* 160000 */,
-                                              ),
+                                              _quickDepositAmounts[3]
+                                                  .toString(),
                                               style:
                                                   FlutterFlowTheme.of(context)
                                                       .bodyMedium
