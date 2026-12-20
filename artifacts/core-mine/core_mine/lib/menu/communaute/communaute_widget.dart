@@ -3,6 +3,7 @@ import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
+import '/utils/image_download.dart';
 import 'dart:ui';
 import '/index.dart';
 import 'package:flutter/gestures.dart';
@@ -100,6 +101,33 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
 
     super.dispose();
   }
+
+  Widget _downloadablePhoto({
+    required String assetPath,
+    required String fileName,
+  }) =>
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: () {
+          downloadAssetImage(assetPath, fileName);
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Téléchargement de la photo…'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8.0),
+          child: Image.asset(
+            assetPath,
+            width: 200.0,
+            height: 160.0,
+            fit: BoxFit.fill,
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -274,21 +302,11 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                         .max,
                                                                 children: [
                                                                   Expanded(
-                                                                    child:
-                                                                        ClipRRect(
-                                                                      borderRadius:
-                                                                          BorderRadius.circular(
-                                                                              8.0),
-                                                                      child: Image
-                                                                          .asset(
-                                                                        'assets/images/17854724843760685844109.jpg',
-                                                                        width:
-                                                                            200.0,
-                                                                        height:
-                                                                            160.0,
-                                                                        fit: BoxFit
-                                                                            .fill,
-                                                                      ),
+                                                                    child: _downloadablePhoto(
+                                                                      assetPath:
+                                                                          'assets/images/17854724843760685844109.jpg',
+                                                                      fileName:
+                                                                          'coremine-communaute-1.jpg',
                                                                     ),
                                                                   ),
                                                                 ],
@@ -487,20 +505,11 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                           .max,
                                                                   children: [
                                                                     Expanded(
-                                                                      child:
-                                                                          ClipRRect(
-                                                                        borderRadius:
-                                                                            BorderRadius.circular(8.0),
-                                                                        child: Image
-                                                                            .asset(
-                                                                          'assets/images/17854016175584025321788.jpg',
-                                                                          width:
-                                                                              200.0,
-                                                                          height:
-                                                                              160.0,
-                                                                          fit: BoxFit
-                                                                              .fill,
-                                                                        ),
+                                                                      child: _downloadablePhoto(
+                                                                        assetPath:
+                                                                            'assets/images/17854016175584025321788.jpg',
+                                                                        fileName:
+                                                                            'coremine-communaute-2.jpg',
                                                                       ),
                                                                     ),
                                                                   ],
@@ -696,20 +705,11 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                           .max,
                                                                   children: [
                                                                     Expanded(
-                                                                      child:
-                                                                          ClipRRect(
-                                                                        borderRadius:
-                                                                            BorderRadius.circular(8.0),
-                                                                        child: Image
-                                                                            .asset(
-                                                                          'assets/images/17852932356588336521299.jpg',
-                                                                          width:
-                                                                              200.0,
-                                                                          height:
-                                                                              160.0,
-                                                                          fit: BoxFit
-                                                                              .fill,
-                                                                        ),
+                                                                      child: _downloadablePhoto(
+                                                                        assetPath:
+                                                                            'assets/images/17852932356588336521299.jpg',
+                                                                        fileName:
+                                                                            'coremine-communaute-3.jpg',
                                                                       ),
                                                                     ),
                                                                   ],
@@ -905,20 +905,11 @@ class _CommunauteWidgetState extends State<CommunauteWidget>
                                                                           .max,
                                                                   children: [
                                                                     Expanded(
-                                                                      child:
-                                                                          ClipRRect(
-                                                                        borderRadius:
-                                                                            BorderRadius.circular(8.0),
-                                                                        child: Image
-                                                                            .asset(
-                                                                          'assets/images/17851695772973464335602.jpg',
-                                                                          width:
-                                                                              200.0,
-                                                                          height:
-                                                                              160.0,
-                                                                          fit: BoxFit
-                                                                              .fill,
-                                                                        ),
+                                                                      child: _downloadablePhoto(
+                                                                        assetPath:
+                                                                            'assets/images/17851695772973464335602.jpg',
+                                                                        fileName:
+                                                                            'coremine-communaute-4.jpg',
                                                                       ),
                                                                     ),
                                                                   ],
