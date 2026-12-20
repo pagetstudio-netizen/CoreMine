@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
-import '/flutter_flow/flutter_flow_util.dart';
 import '/custom_code/country_runtime.dart';
-import '/utils/whatsapp_contact.dart';
+import '/flutter_flow/flutter_flow_util.dart';
 
 class GainsCmWidget extends StatefulWidget {
   const GainsCmWidget({super.key});
@@ -17,78 +16,87 @@ class GainsCmWidget extends StatefulWidget {
 }
 
 class _GainsCmWidgetState extends State<GainsCmWidget> {
-  static const _tiers = <_AgentTier>[
-    _AgentTier(level: 1, usersRequired: 10, monthlySalary: 20000),
-    _AgentTier(level: 2, usersRequired: 20, monthlySalary: 50000),
-    _AgentTier(level: 3, usersRequired: 50, monthlySalary: 100000),
-    _AgentTier(level: 4, usersRequired: 100, monthlySalary: 150000),
-    _AgentTier(level: 5, usersRequired: 200, monthlySalary: 300000),
-  ];
-
-  late Future<int> _activeLevelOneUsersFuture;
-  int? _contactingTier;
+  late Future<_CmProgress> _progressFuture;
+  int? _claimingLevel;
 
   @override
   void initState() {
     super.initState();
-    _activeLevelOneUsersFuture = _loadActiveLevelOneUsers();
+    _progressFuture = _loadProgress();
   }
 
-  Future<int> _loadActiveLevelOneUsers() async {
+  Future<_CmProgress> _loadProgress() async {
     if (currentUserUid.isEmpty) {
-      throw StateError('agent_authentication_required');
+      throw StateError('cm_authentication_required');
     }
-
-    final result = await SupaFlow.client.rpc(
-      'get_agent_level1_product_user_count',
+    final result = await SupaFlow.client.rpc('get_cm_level_progress');
+    if (result is! Map) {
+      throw StateError('cm_progress_unavailable');
+    }
+    final data = Map<String, dynamic>.from(result);
+    final currentLevel = (data['current_level'] as num?)?.toInt() ?? 0;
+    final qualifiedCount = (data['qualified_referrals'] as num?)?.toInt() ?? 0;
+    final rawTiers = (data['tiers'] as List?) ?? const [];
+    final tiers = rawTiers.whereType<Map>().map((entry) {
+      final map = Map<String, dynamic>.from(entry);
+      return _CmTier(
+        fromLevel: (map['from_level'] as num?)?.toInt() ?? 0,
+        toLevel: (map['to_level'] as num?)?.toInt() ?? 1,
+        requiredReferrals: (map['required_referrals'] as num?)?.toInt() ?? 0,
+        rewardAmount: (map['reward_amount'] as num?)?.toInt() ?? 0,
+        claimed: map['claimed'] == true,
+      );
+    }).toList();
+    return _CmProgress(
+      currentLevel: currentLevel,
+      qualifiedReferrals: qualifiedCount,
+      tiers: tiers,
     );
-    if (result is! num || result < 0) {
-      throw StateError('agent_count_unavailable');
-    }
-    return result.toInt();
   }
 
-  void _retryCount() {
+  void _reload() {
     setState(() {
-      _activeLevelOneUsersFuture = _loadActiveLevelOneUsers();
+      _progressFuture = _loadProgress();
     });
   }
 
-  Future<void> _contactSupport(_AgentTier tier, int userCount) async {
-    if (_contactingTier != null) return;
-    setState(() => _contactingTier = tier.level);
-
+  Future<void> _claimTier(_CmTier tier) async {
+    if (_claimingLevel != null) return;
+    setState(() => _claimingLevel = tier.toLevel);
     try {
-      final serviceRows = await ServiceTable().querySingleRow(
-        queryFn: (query) => query.order('id', ascending: false),
+      await SupaFlow.client.rpc(
+        'claim_cm_level_reward',
+        params: {'p_target_level': tier.toLevel},
       );
-      final contact =
-          serviceRows.isNotEmpty ? serviceRows.first.whatsapp : null;
-      final url = buildWhatsAppUrl(
-        contact,
-        message:
-            'Bonjour, je souhaite demander le versement de mon salaire mensuel d’Agent. '
-            'Palier ${tier.level} atteint : ${tier.usersRequired} filleuls directs '
-            'de niveau 1 avec un produit actif. '
-            'Progression actuelle : $userCount utilisateurs. '
-            'Salaire mensuel demandé : ${_formatAmount(tier.monthlySalary)} ${CountryRuntime.currencySymbol}.',
-      );
-
-      if (url == null) {
-        throw StateError('agent_support_contact_unavailable');
-      }
-      await launchURL(url);
-    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFF1F7A4D),
           content: Text(
-            'Impossible de contacter le service client pour le moment.',
+            'Félicitations ! Niveau CM ${tier.toLevel} débloqué : '
+            '+${_formatAmount(tier.rewardAmount)} ${CountryRuntime.currencySymbol} crédités sur votre solde.',
           ),
         ),
       );
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      final text = error.toString();
+      final message = text.contains('cm_previous_level_required')
+          ? 'Réclamez d’abord le niveau CM précédent.'
+          : text.contains('cm_level_already_claimed')
+              ? 'Ce palier CM a déjà été réclamé.'
+              : text.contains('cm_referral_threshold_not_met')
+                  ? 'Vous n’avez pas encore assez de filleuls ayant déposé et acheté un produit.'
+                  : 'Impossible de réclamer cette récompense pour le moment.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFFDA2F2F),
+          content: Text(message),
+        ),
+      );
     } finally {
-      if (mounted) setState(() => _contactingTier = null);
+      if (mounted) setState(() => _claimingLevel = null);
     }
   }
 
@@ -116,13 +124,13 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
           icon: const Icon(Icons.arrow_back),
         ),
         title: const Text(
-          'Avantages Agent',
+          'Niveau CM',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
       ),
-      body: FutureBuilder<int>(
-        future: _activeLevelOneUsersFuture,
+      body: FutureBuilder<_CmProgress>(
+        future: _progressFuture,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
@@ -138,13 +146,13 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'Impossible de charger votre progression Agent.',
+                      'Impossible de charger votre progression Niveau CM.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.white),
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: _retryCount,
+                      onPressed: _reload,
                       icon: const Icon(Icons.refresh),
                       label: const Text('Réessayer'),
                     ),
@@ -160,87 +168,117 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
             );
           }
 
-          final userCount = snapshot.data!;
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF27394A), Color(0xFF18232D)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+          final progress = snapshot.data!;
+          final count = progress.qualifiedReferrals;
+          return RefreshIndicator(
+            onRefresh: () async => _reload(),
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF27394A), Color(0xFF18232D)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFF43566A)),
                     ),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFF43566A)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Construisez une grande équipe',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Les Agents peuvent demander leur salaire mensuel en fin de mois lorsqu’ils atteignent un palier.',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.groups_2_outlined,
-                            color: Color(0xFFF2B90C),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '$userCount filleul${userCount == 1 ? '' : 's'} direct${userCount == 1 ? '' : 's'} avec un produit actif',
-                              style: const TextStyle(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Récompenses Niveau CM',
+                              style: TextStyle(
                                 color: Colors.white,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0x33F2B90C),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: const Color(0xFFF2B90C),
+                                ),
+                              ),
+                              child: Text(
+                                'CM ${progress.currentLevel}',
+                                style: const TextStyle(
+                                  color: Color(0xFFF2B90C),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Invitez des amis qui effectuent un dépôt validé et achètent un produit pour recevoir des primes directement en argent sur votre solde.',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            height: 1.4,
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.groups_2_outlined,
+                              color: Color(0xFFF2B90C),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '$count filleul${count == 1 ? '' : 's'} direct${count == 1 ? '' : 's'} qualifié${count == 1 ? '' : 's'} (dépôt + achat)',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Paliers de salaire',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Paliers de récompenses',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                for (final tier in _tiers) ...[
-                  _buildTierCard(tier, userCount),
                   const SizedBox(height: 12),
-                ],
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Le nombre affiché correspond à vos filleuls directs de niveau 1 qui possèdent au moins un produit encore actif.',
-                    style: TextStyle(color: Colors.white54, height: 1.4),
+                  for (final tier in progress.tiers) ...[
+                    _buildTierCard(tier, progress),
+                    const SizedBox(height: 12),
+                  ],
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Seuls vos filleuls directs ayant effectué un dépôt validé et acheté un produit (hors produits offerts par l’administrateur) sont comptabilisés.',
+                      style: TextStyle(color: Colors.white54, height: 1.4),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -248,10 +286,15 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
     );
   }
 
-  Widget _buildTierCard(_AgentTier tier, int userCount) {
-    final isReached = userCount >= tier.usersRequired;
-    final progress = (userCount / tier.usersRequired).clamp(0.0, 1.0);
-    final isContacting = _contactingTier == tier.level;
+  Widget _buildTierCard(_CmTier tier, _CmProgress progress) {
+    final count = progress.qualifiedReferrals;
+    final isReached = count >= tier.requiredReferrals;
+    final isNextLevel = progress.currentLevel == tier.fromLevel;
+    final canClaim = !tier.claimed && isReached && isNextLevel;
+    final ratio = tier.requiredReferrals > 0
+        ? (count / tier.requiredReferrals).clamp(0.0, 1.0)
+        : 0.0;
+    final isClaiming = _claimingLevel == tier.toLevel;
 
     return Container(
       width: double.infinity,
@@ -260,7 +303,11 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
         color: const Color(0xFF1A2631),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isReached ? const Color(0xFF2ECC71) : const Color(0xFF344452),
+          color: tier.claimed
+              ? const Color(0xFF2ECC71)
+              : canClaim
+                  ? const Color(0xFFF2B90C)
+                  : const Color(0xFF344452),
         ),
       ),
       child: Column(
@@ -270,7 +317,7 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
             children: [
               Expanded(
                 child: Text(
-                  'Palier ${tier.level}',
+                  'CM ${tier.fromLevel} → CM ${tier.toLevel}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 16,
@@ -278,25 +325,36 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
                   ),
                 ),
               ),
-              if (isReached)
+              if (tier.claimed)
                 const Chip(
                   visualDensity: VisualDensity.compact,
-                  label: Text('Atteint'),
+                  label: Text('Réclamé'),
                   labelStyle: TextStyle(
                     color: Color(0xFF8EF0B0),
                     fontWeight: FontWeight.w600,
                   ),
                   backgroundColor: Color(0x332ECC71),
                   side: BorderSide(color: Color(0x662ECC71)),
+                )
+              else if (isReached)
+                const Chip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text('Atteint'),
+                  labelStyle: TextStyle(
+                    color: Color(0xFFF2B90C),
+                    fontWeight: FontWeight.w600,
+                  ),
+                  backgroundColor: Color(0x33F2B90C),
+                  side: BorderSide(color: Color(0x66F2B90C)),
                 ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            '${_formatAmount(tier.monthlySalary)} ${CountryRuntime.currencySymbol} / mois',
+            '+${_formatAmount(tier.rewardAmount)} ${CountryRuntime.currencySymbol}',
             style: const TextStyle(
               color: Color(0xFFF2B90C),
-              fontSize: 20,
+              fontSize: 22,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -305,12 +363,12 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
             children: [
               Expanded(
                 child: Text(
-                  '$userCount / ${tier.usersRequired} utilisateurs avec produit',
+                  '$count / ${tier.requiredReferrals} invités avec dépôt et achat',
                   style: const TextStyle(color: Colors.white70),
                 ),
               ),
               Text(
-                '${(progress * 100).round()}%',
+                '${(ratio * 100).round()}%',
                 style: const TextStyle(
                   color: Colors.white70,
                   fontWeight: FontWeight.w600,
@@ -322,11 +380,13 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
-              value: progress,
+              value: ratio,
               minHeight: 8,
               backgroundColor: const Color(0xFF344452),
               valueColor: AlwaysStoppedAnimation<Color>(
-                isReached ? const Color(0xFF2ECC71) : const Color(0xFFF2B90C),
+                tier.claimed || isReached
+                    ? const Color(0xFF2ECC71)
+                    : const Color(0xFFF2B90C),
               ),
             ),
           ),
@@ -334,10 +394,9 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: isReached && _contactingTier == null
-                  ? () => _contactSupport(tier, userCount)
-                  : null,
-              icon: isContacting
+              onPressed:
+                  canClaim && _claimingLevel == null ? () => _claimTier(tier) : null,
+              icon: isClaiming
                   ? const SizedBox(
                       width: 16,
                       height: 16,
@@ -346,13 +405,23 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
                         color: Colors.black,
                       ),
                     )
-                  : const Icon(Icons.support_agent),
+                  : Icon(
+                      tier.claimed
+                          ? Icons.check_circle
+                          : canClaim
+                              ? Icons.card_giftcard
+                              : Icons.lock_outline,
+                    ),
               label: Text(
-                isContacting
-                    ? 'Ouverture du contact…'
-                    : isReached
-                        ? 'Contacter le service client'
-                        : 'Palier à atteindre',
+                isClaiming
+                    ? 'Crédit en cours…'
+                    : tier.claimed
+                        ? 'Prime déjà reçue'
+                        : canClaim
+                            ? 'Réclamer ${_formatAmount(tier.rewardAmount)} ${CountryRuntime.currencySymbol}'
+                            : isReached && !isNextLevel
+                                ? 'Réclamez d’abord CM ${tier.fromLevel}'
+                                : 'Invitez ${tier.requiredReferrals} amis qualifiés',
               ),
               style: ElevatedButton.styleFrom(
                 foregroundColor: Colors.black,
@@ -372,14 +441,30 @@ class _GainsCmWidgetState extends State<GainsCmWidget> {
   }
 }
 
-class _AgentTier {
-  const _AgentTier({
-    required this.level,
-    required this.usersRequired,
-    required this.monthlySalary,
+class _CmProgress {
+  const _CmProgress({
+    required this.currentLevel,
+    required this.qualifiedReferrals,
+    required this.tiers,
   });
 
-  final int level;
-  final int usersRequired;
-  final int monthlySalary;
+  final int currentLevel;
+  final int qualifiedReferrals;
+  final List<_CmTier> tiers;
+}
+
+class _CmTier {
+  const _CmTier({
+    required this.fromLevel,
+    required this.toLevel,
+    required this.requiredReferrals,
+    required this.rewardAmount,
+    required this.claimed,
+  });
+
+  final int fromLevel;
+  final int toLevel;
+  final int requiredReferrals;
+  final int rewardAmount;
+  final bool claimed;
 }

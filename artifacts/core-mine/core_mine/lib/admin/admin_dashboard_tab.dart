@@ -169,46 +169,50 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
         child: Card(
           margin: EdgeInsets.zero,
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     color: adminMint,
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Icon(icon, size: 21, color: adminTeal),
+                  child: Icon(icon, size: 19, color: adminTeal),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: adminMuted,
                         fontWeight: FontWeight.w600,
                       ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 Text(
                   value,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: adminInk,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
+                        letterSpacing: -0.3,
                       ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (detail != null) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
-                        ?.copyWith(color: adminMuted),
+                        ?.copyWith(color: adminMuted, fontSize: 11),
                   ),
                 ],
               ],
@@ -250,22 +254,16 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
                 ],
               ),
             ),
-            Wrap(spacing: 12, runSpacing: 12, children: metrics),
+            Wrap(spacing: 10, runSpacing: 10, children: metrics),
           ],
         ),
       );
 
   Widget _content(Map<String, dynamic> data) => LayoutBuilder(
         builder: (context, constraints) {
-          final availableWidth = (constraints.maxWidth - 40).clamp(0.0, 1320.0);
-          final columns = availableWidth >= 1080
-              ? 4
-              : availableWidth >= 740
-                  ? 3
-                  : availableWidth >= 480
-                      ? 2
-                      : 1;
-          final width = (availableWidth - (columns - 1) * 12) / columns;
+          final availableWidth = (constraints.maxWidth - 32).clamp(0.0, 1120.0);
+          const columns = 2;
+          final width = ((availableWidth - 10) / columns).floorToDouble();
           final selectedDateLabel =
               data['selected_date']?.toString() ?? _isoDate(DateTime.now());
           final resetAt = data['stats_reset_at']?.toString();
@@ -287,11 +285,11 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
           return Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1360),
+              constraints: const BoxConstraints(maxWidth: 1152),
               child: RefreshIndicator(
                 onRefresh: () async => _reload(),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(bottom: 18),

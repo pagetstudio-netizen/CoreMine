@@ -228,11 +228,10 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
       `INSERT INTO gains_cm
         (id, "niv_cmD", "niv_cmF", "qts_D", "qts_F", "Info", collecte, taux)
        VALUES
-        ($1,0,1,0,20,'Invite 20 amis pour augmenter le revenu d’une machine de 5%',false,0.05),
-        ($1,1,2,0,50,'Invite 50 amis pour augmenter le revenu d’une machine de 10%',false,0.10),
-        ($1,2,3,0,100,'Invite 100 amis pour augmenter le revenu d’une machine de 20%',false,0.20),
-        ($1,3,4,0,200,'Invite 200 amis pour augmenter le revenu d’une machine de 50%',false,0.50),
-        ($1,4,5,0,500,'Invite 500 amis pour augmenter le revenu d’une machine de 100%',false,1.00)`,
+        ($1,0,1,0,3,'Invite 3 amis ayant déposé et acheté un produit pour gagner 500 FCFA',false,500),
+        ($1,1,2,0,10,'Invite 10 amis ayant déposé et acheté un produit pour gagner 4 500 FCFA',false,4500),
+        ($1,2,3,0,20,'Invite 20 amis ayant déposé et acheté un produit pour gagner 10 000 FCFA',false,10000),
+        ($1,3,4,0,40,'Invite 40 amis ayant déposé et acheté un produit pour gagner 25 000 FCFA',false,25000)`,
       [actor.id],
     );
 
@@ -744,8 +743,11 @@ async function purchaseProduct(args: Args, user: AuthenticatedUser | undefined) 
       : null;
     await applyBalanceDelta(client, actor.id, -product.montant);
     await client.query(
-      `UPDATE "user" SET tt_machine = coalesce(tt_machine, 0) + $1,
-       has_purchased_product = true WHERE id = $2`,
+      `UPDATE "user"
+       SET tt_machine = coalesce(tt_machine, 0) + $1,
+           valeur_produits = coalesce(valeur_produits, 0) + $1,
+           has_purchased_product = true
+       WHERE id = $2`,
       [product.montant, actor.id],
     );
     const inserted = await client.query<{ num: number }>(

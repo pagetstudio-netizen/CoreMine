@@ -405,15 +405,21 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const actor = await requireAdmin(client, user, true);
       const userId = stringArg(args, "p_user_id") ?? "";
       const role = stringArg(args, "p_role") ?? "";
+      const adminPin = stringArg(args, "p_admin_pin", false)?.trim() ?? "";
       if (!["user", "promoter", "admin"].includes(role)) {
         throw new RpcError("invalid_role_change", 400, "22023");
       }
       if (userId === actor.id && role !== actor.role) {
         throw new RpcError("cannot_change_own_admin_role", 403, "42501");
       }
-      await client.query("SELECT id FROM \"user\" WHERE id = $1 FOR UPDATE", [userId]);
-      const exists = await client.query('SELECT 1 FROM "user" WHERE id = $1', [userId]);
-      if (!exists.rowCount) throw new RpcError("user_not_found", 404, "P0002");
+      if (role === "admin" && !/^\d{6}$/.test(adminPin)) {
+        throw new RpcError("admin_pin_required", 400, "22023");
+      }
+      const target = await client.query<{ role: string }>(
+        'SELECT role FROM "user" WHERE id = $1 FOR UPDATE',
+        [userId],
+      );
+      if (!target.rows[0]) throw new RpcError("user_not_found", 404, "P0002");
       const adminCount = await client.query<{ count: string }>(
         "SELECT count(*)::text AS count FROM balance_admins",
       );
@@ -421,17 +427,43 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         "SELECT 1 FROM balance_admins WHERE user_id = $1",
         [userId],
       );
-      if (role !== "admin" && member.rowCount && Number(adminCount.rows[0].count) <= 1) {
+      if (
+        role !== "admin" &&
+        member.rowCount &&
+        Number(adminCount.rows[0].count) <= 1
+      ) {
         throw new RpcError("cannot_remove_last_admin", 400, "P0001");
       }
-      await client.query('UPDATE "user" SET role = $2 WHERE id = $1', [userId, role]);
+      await client.query('UPDATE "user" SET role = $2 WHERE id = $1', [
+        userId,
+        role,
+      ]);
       if (role === "admin") {
         await client.query(
           "INSERT INTO balance_admins (user_id) VALUES ($1) ON CONFLICT DO NOTHING",
           [userId],
         );
+        const pinHash = await hashPassword(adminPin);
+        await client.query(
+          `INSERT INTO admin_access_codes
+             (user_id, code_hash, failed_attempts, locked_until, grant_until, grant_session_id, updated_at)
+           VALUES ($1, $2, 0, NULL, NULL, NULL, now())
+           ON CONFLICT (user_id) DO UPDATE
+             SET code_hash = EXCLUDED.code_hash,
+                 failed_attempts = 0,
+                 locked_until = NULL,
+                 grant_until = NULL,
+                 grant_session_id = NULL,
+                 updated_at = now()`,
+          [userId, pinHash],
+        );
       } else {
-        await client.query("DELETE FROM balance_admins WHERE user_id = $1", [userId]);
+        await client.query("DELETE FROM balance_admins WHERE user_id = $1", [
+          userId,
+        ]);
+        await client.query("DELETE FROM admin_access_codes WHERE user_id = $1", [
+          userId,
+        ]);
       }
       await recordAdminAction(client, actor.id, userId, "role_changed", { role });
       return true;

@@ -1,14 +1,43 @@
 import { pool } from "@workspace/db";
 import type { AuthenticatedUser } from "../middlewares/auth";
 import {
+  applyBalanceDelta,
   inTransaction,
   numberArg,
+  type QueryRunner,
   recordAdminAction,
   requireAdmin,
   requireUser,
   RpcError,
   stringArg,
 } from "./rpc-utils";
+
+const CM_CASH_TIERS = [
+  { fromLevel: 0, toLevel: 1, requiredReferrals: 3, rewardAmount: 500 },
+  { fromLevel: 1, toLevel: 2, requiredReferrals: 10, rewardAmount: 4500 },
+  { fromLevel: 2, toLevel: 3, requiredReferrals: 20, rewardAmount: 10000 },
+  { fromLevel: 3, toLevel: 4, requiredReferrals: 40, rewardAmount: 25000 },
+] as const;
+
+async function countQualifiedCmReferrals(
+  client: QueryRunner,
+  userId: string,
+): Promise<number> {
+  const result = await client.query<{ count: number }>(
+    `SELECT count(DISTINCT p.filleul_id)::int AS count
+     FROM parrainage p
+     JOIN "user" invitee ON invitee.id = p.filleul_id
+     WHERE p.parrain_id = $1
+       AND p.niveau = 1
+       AND invitee.has_purchased_product IS TRUE
+       AND EXISTS (
+         SELECT 1 FROM recharge r
+         WHERE r.id = invitee.id AND r.termine IS TRUE
+       )`,
+    [userId],
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
 
 type Args = Record<string, unknown>;
 type RpcHandler = (
@@ -95,43 +124,142 @@ export const communityRpcHandlers: Record<string, RpcHandler> = {
       );
       return result.rows;
     }),
+  get_cm_level_progress: async (_args, user) =>
+    inTransaction(async (client) => {
+      const actor = requireUser(user);
+      const profile = await client.query<{ niveau_cm: number | null }>(
+        'SELECT niveau_cm FROM "user" WHERE id = $1',
+        [actor.id],
+      );
+      if (!profile.rows[0]) throw new RpcError("profile_not_found", 404, "P0002");
+      const currentLevel = Number(profile.rows[0].niveau_cm ?? 0);
+      const qualifiedCount = await countQualifiedCmReferrals(client, actor.id);
+      const claimedRows = await client.query<{ type_bonus: string }>(
+        `SELECT type_bonus FROM bonus_user
+         WHERE id = $1 AND type_bonus LIKE 'cm_level_%'`,
+        [actor.id],
+      );
+      const claimedSet = new Set(claimedRows.rows.map((r) => r.type_bonus));
+      return {
+        current_level: currentLevel,
+        qualified_referrals: qualifiedCount,
+        tiers: CM_CASH_TIERS.map((tier) => ({
+          from_level: tier.fromLevel,
+          to_level: tier.toLevel,
+          required_referrals: tier.requiredReferrals,
+          reward_amount: tier.rewardAmount,
+          claimed:
+            currentLevel >= tier.toLevel ||
+            claimedSet.has(`cm_level_${tier.toLevel}`),
+        })),
+      };
+    }),
+  claim_cm_level_reward: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = requireUser(user);
+      const targetLevel = positiveInteger(args, "p_target_level");
+      const tier = CM_CASH_TIERS.find((entry) => entry.toLevel === targetLevel);
+      if (!tier) {
+        throw new RpcError("invalid_cm_level", 400, "22023");
+      }
+      const profile = await client.query<{ niveau_cm: number | null }>(
+        'SELECT niveau_cm FROM "user" WHERE id = $1 FOR UPDATE',
+        [actor.id],
+      );
+      if (!profile.rows[0]) throw new RpcError("profile_not_found", 404, "P0002");
+      const currentLevel = Number(profile.rows[0].niveau_cm ?? 0);
+      if (currentLevel >= tier.toLevel) {
+        throw new RpcError("cm_level_already_claimed", 409, "P0001");
+      }
+      if (currentLevel !== tier.fromLevel) {
+        throw new RpcError("cm_previous_level_required", 400, "P0001");
+      }
+      const alreadyClaimed = await client.query(
+        `SELECT 1 FROM bonus_user
+         WHERE id = $1 AND type_bonus = $2 LIMIT 1`,
+        [actor.id, `cm_level_${tier.toLevel}`],
+      );
+      if (alreadyClaimed.rowCount) {
+        throw new RpcError("cm_level_already_claimed", 409, "P0001");
+      }
+      const qualifiedCount = await countQualifiedCmReferrals(client, actor.id);
+      if (qualifiedCount < tier.requiredReferrals) {
+        throw new RpcError("cm_referral_threshold_not_met", 400, "P0001");
+      }
+      const newBalance = await applyBalanceDelta(
+        client,
+        actor.id,
+        tier.rewardAmount,
+      );
+      if (newBalance === null) {
+        throw new RpcError("profile_not_found", 404, "P0002");
+      }
+      await client.query(
+        `INSERT INTO bonus_user (id, type_bonus, montant)
+         VALUES ($1, $2, $3)`,
+        [actor.id, `cm_level_${tier.toLevel}`, tier.rewardAmount],
+      );
+      await client.query('UPDATE "user" SET niveau_cm = $2 WHERE id = $1', [
+        actor.id,
+        tier.toLevel,
+      ]);
+      await client.query(
+        `DELETE FROM gains_cm WHERE id = $1 AND "niv_cmF" = $2`,
+        [actor.id, tier.toLevel],
+      );
+      return {
+        niveau_cm: tier.toLevel,
+        reward_amount: tier.rewardAmount,
+        solde: newBalance,
+      };
+    }),
   activate_cm_reward: async (args, user) =>
     inTransaction(async (client) => {
       const actor = requireUser(user);
       const num = positiveInteger(args, "p_num");
-      const rewardResult = await client.query<{
-        num: number; niv_cmF: number; qts_F: number; taux: number | null;
-      }>(
-        `SELECT num, "niv_cmF", "qts_F", taux FROM gains_cm
+      const rewardResult = await client.query<{ num: number; niv_cmF: number }>(
+        `SELECT num, "niv_cmF" FROM gains_cm
          WHERE num = $1 AND id = $2 FOR UPDATE`,
         [num, actor.id],
       );
       const reward = rewardResult.rows[0];
       if (!reward) throw new RpcError("cm_reward_not_found", 404, "P0002");
-      const profile = await client.query<{ code_invitation: string; niveau_cm: number | null }>(
-        'SELECT code_invitation, niveau_cm FROM "user" WHERE id = $1 FOR UPDATE',
+      const tier = CM_CASH_TIERS.find(
+        (entry) => entry.toLevel === Number(reward.niv_cmF),
+      );
+      if (!tier) throw new RpcError("invalid_cm_reward", 400, "22023");
+      const profile = await client.query<{ niveau_cm: number | null }>(
+        'SELECT niveau_cm FROM "user" WHERE id = $1 FOR UPDATE',
         [actor.id],
       );
       if (!profile.rows[0]) throw new RpcError("profile_not_found", 404, "P0002");
-      const expectedRate = [0, 0.05, 0.1, 0.2, 0.5, 1][Number(reward.niv_cmF)];
-      if (expectedRate === undefined || Number(reward.taux) !== expectedRate) {
-        throw new RpcError("invalid_cm_reward", 400, "22023");
+      const currentLevel = Number(profile.rows[0].niveau_cm ?? 0);
+      if (currentLevel >= tier.toLevel) {
+        throw new RpcError("cm_level_already_claimed", 409, "P0001");
       }
-      const count = await client.query<{ count: string }>(
-        'SELECT count(*)::text AS count FROM "user" WHERE code_parrain = $1',
-        [profile.rows[0].code_invitation],
-      );
-      if (Number(count.rows[0].count) < reward.qts_F) {
+      if (currentLevel !== tier.fromLevel) {
+        throw new RpcError("cm_previous_level_required", 400, "P0001");
+      }
+      const qualifiedCount = await countQualifiedCmReferrals(client, actor.id);
+      if (qualifiedCount < tier.requiredReferrals) {
         throw new RpcError("cm_referral_threshold_not_met", 400, "P0001");
       }
+      const newBalance = await applyBalanceDelta(
+        client,
+        actor.id,
+        tier.rewardAmount,
+      );
+      if (newBalance === null) {
+        throw new RpcError("profile_not_found", 404, "P0002");
+      }
       await client.query(
-        `UPDATE produit_user SET revenu = revenu * (1 + $2)
-         WHERE id = $1 AND revenu IS NOT NULL`,
-        [actor.id, expectedRate],
+        `INSERT INTO bonus_user (id, type_bonus, montant)
+         VALUES ($1, $2, $3)`,
+        [actor.id, `cm_level_${tier.toLevel}`, tier.rewardAmount],
       );
       await client.query('UPDATE "user" SET niveau_cm = $2 WHERE id = $1', [
         actor.id,
-        reward.niv_cmF,
+        tier.toLevel,
       ]);
       await client.query("DELETE FROM gains_cm WHERE num = $1", [num]);
       return true;

@@ -106,30 +106,56 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
 
   Future<void> _changeRole(Map<String, dynamic> user) async {
     var selectedRole = user['role'] as String? ?? 'user';
-    final result = await showDialog<String>(
+    final pinController = TextEditingController();
+    String? pinError;
+    final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Modifier le rôle'),
-          content: DropdownButtonFormField<String>(
-            value: selectedRole,
-            decoration: const InputDecoration(
-              labelText: 'Rôle',
-              border: OutlineInputBorder(),
-            ),
-            items: _roles
-                .map(
-                  (role) => DropdownMenuItem(
-                    value: role,
-                    child: Text(_roleName(role)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: selectedRole,
+                decoration: const InputDecoration(
+                  labelText: 'Rôle',
+                  border: OutlineInputBorder(),
+                ),
+                items: _roles
+                    .map(
+                      (role) => DropdownMenuItem(
+                        value: role,
+                        child: Text(_roleName(role)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setDialogState(() {
+                      selectedRole = value;
+                      pinError = null;
+                    });
+                  }
+                },
+              ),
+              if (selectedRole == 'admin') ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: pinController,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 6,
+                  decoration: InputDecoration(
+                    labelText: 'Code PIN administrateur (6 chiffres)',
+                    hintText: 'Ex. 123456',
+                    errorText: pinError,
+                    border: const OutlineInputBorder(),
+                    counterText: '',
                   ),
-                )
-                .toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setDialogState(() => selectedRole = value);
-              }
-            },
+                ),
+              ],
+            ],
           ),
           actions: [
             TextButton(
@@ -137,21 +163,44 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
               child: const Text('Annuler'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, selectedRole),
+              onPressed: () {
+                final pin = pinController.text.trim();
+                if (selectedRole == 'admin' &&
+                    !RegExp(r'^\d{6}$').hasMatch(pin)) {
+                  setDialogState(() {
+                    pinError = 'Saisissez exactement 6 chiffres.';
+                  });
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'role': selectedRole,
+                  'pin': pin,
+                });
+              },
               child: const Text('Enregistrer'),
             ),
           ],
         ),
       ),
     );
-    if (result == null || result == user['role']) return;
+    pinController.dispose();
+    if (result == null) return;
+    final nextRole = result['role'] ?? 'user';
+    final nextPin = result['pin'] ?? '';
+    if (nextRole == user['role'] && nextRole != 'admin') return;
 
     await _runAction(
       () async => SupaFlow.client.rpc(
         'admin_change_user_role',
-        params: {'p_user_id': user['id'], 'p_role': result},
+        params: {
+          'p_user_id': user['id'],
+          'p_role': nextRole,
+          if (nextRole == 'admin') 'p_admin_pin': nextPin,
+        },
       ),
-      'Rôle modifié.',
+      nextRole == 'admin'
+          ? 'Administrateur nommé avec son code PIN à 6 chiffres.'
+          : 'Rôle modifié.',
     );
   }
 
@@ -1493,7 +1542,9 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                       label: const Text('Équipe'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _working ? null : () => _changeRole(user),
+                      onPressed: _working || isSelf
+                          ? null
+                          : () => _changeRole(user),
                       icon: const Icon(Icons.badge_outlined, size: 18),
                       label: const Text('Rôle'),
                     ),
