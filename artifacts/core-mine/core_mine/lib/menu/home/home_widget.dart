@@ -1,6 +1,7 @@
 import '/auth/supabase_auth/auth_util.dart';
 import '/admin/secret_admin_route_gate.dart';
 import '/backend/supabase/supabase.dart';
+import '/components/home_announcement_popup.dart';
 import '/components/inviter_widget.dart';
 import '/components/lotterie_widget.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -47,6 +48,9 @@ class _HomeWidgetState extends State<HomeWidget> {
     // On page load action.
     SchedulerBinding.instance.addPostFrameCallback((_) async {
       safeSetState(() => _model.requestCompleter = null);
+      if (mounted) {
+        unawaited(showHomeAnnouncementPopup(context));
+      }
       await _model.waitForRequestCompleted();
     });
 
@@ -2848,6 +2852,10 @@ retrait    */
                                         highlightColor: Colors.transparent,
                                         onTap: () async {
                                           context.goNamed(HomeWidget.routeName);
+                                          if (mounted) {
+                                            await showHomeAnnouncementPopup(
+                                                context);
+                                          }
                                         },
                                         child: Column(
                                           mainAxisSize: MainAxisSize.max,
