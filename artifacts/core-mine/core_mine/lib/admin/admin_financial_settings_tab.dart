@@ -19,6 +19,7 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
   final _minDeposit = TextEditingController();
   final _minWithdrawal = TextEditingController();
   final _withdrawalFee = TextEditingController();
+  final _signupBonus = TextEditingController();
   final _referralLevel1 = TextEditingController();
   final _referralLevel2 = TextEditingController();
   final _referralLevel3 = TextEditingController();
@@ -46,6 +47,7 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
     _minDeposit.dispose();
     _minWithdrawal.dispose();
     _withdrawalFee.dispose();
+    _signupBonus.dispose();
     _referralLevel1.dispose();
     _referralLevel2.dispose();
     _referralLevel3.dispose();
@@ -71,6 +73,8 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
         _minDeposit.text = settings['min_deposit_amount'].toString();
         _minWithdrawal.text = settings['min_withdrawal_amount'].toString();
         _withdrawalFee.text = settings['withdrawal_fee_percent'].toString();
+        _signupBonus.text =
+            (settings['signup_bonus_amount'] ?? 800).toString();
         _referralLevel1.text = settings['referral_level_1_percent'].toString();
         _referralLevel2.text = settings['referral_level_2_percent'].toString();
         _referralLevel3.text = settings['referral_level_3_percent'].toString();
@@ -215,6 +219,7 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
           'p_min_deposit_amount': int.parse(_minDeposit.text.trim()),
           'p_min_withdrawal_amount': int.parse(_minWithdrawal.text.trim()),
           'p_withdrawal_fee_percent': int.parse(_withdrawalFee.text.trim()),
+          'p_signup_bonus_amount': int.parse(_signupBonus.text.trim()),
           'p_referral_level_1_percent': int.parse(_referralLevel1.text.trim()),
           'p_referral_level_2_percent': int.parse(_referralLevel2.text.trim()),
           'p_referral_level_3_percent': int.parse(_referralLevel3.text.trim()),
@@ -317,6 +322,13 @@ class _AdminFinancialSettingsTabState extends State<AdminFinancialSettingsTab> {
                       minimum: 0,
                       maximum: 100,
                       suffix: '%',
+                    ),
+                    _numberField(
+                      _signupBonus,
+                      'Bonus d’inscription',
+                      minimum: 0,
+                      maximum: 1000000000,
+                      suffix: 'FCFA',
                     ),
                   ]),
                 ),

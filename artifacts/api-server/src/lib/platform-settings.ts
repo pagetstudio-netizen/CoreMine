@@ -5,6 +5,7 @@ export type PlatformSettings = {
   min_deposit_amount: number;
   min_withdrawal_amount: number;
   withdrawal_fee_percent: number;
+  signup_bonus_amount: number;
   referral_level_1_percent: number;
   referral_level_2_percent: number;
   referral_level_3_percent: number;
@@ -21,7 +22,8 @@ export async function getPlatformSettings(
 ): Promise<PlatformSettings> {
   const result = await client.query<Record<string, unknown>>(
     `SELECT min_deposit_amount, min_withdrawal_amount,
-            withdrawal_fee_percent, referral_level_1_percent,
+            withdrawal_fee_percent, signup_bonus_amount,
+            referral_level_1_percent,
             referral_level_2_percent, referral_level_3_percent,
             max_withdrawals_per_day, withdrawal_days_mask,
             withdrawal_start_time, withdrawal_end_time,
@@ -42,6 +44,10 @@ export async function getPlatformSettings(
     withdrawal_fee_percent: Number(
       row?.withdrawal_fee_percent ??
         DEFAULT_PLATFORM_SETTINGS.withdrawal_fee_percent,
+    ),
+    signup_bonus_amount: Number(
+      row?.signup_bonus_amount ??
+        DEFAULT_PLATFORM_SETTINGS.signup_bonus_amount,
     ),
     referral_level_1_percent: Number(
       row?.referral_level_1_percent ??

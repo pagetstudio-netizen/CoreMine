@@ -206,11 +206,14 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
       .toString()
       .padStart(10, "0")}`;
 
+    const settings = await getPlatformSettings(client);
+    const signupBonus = Math.max(0, Math.round(settings.signup_bonus_amount || 0));
+
     await client.query(
       `INSERT INTO "user" (
         id, email, code_invitation, code_parrain, parrain_id, pays, whatsapp,
-        telephone, role, is_banned, revenu_auj, revenu_auj_jour
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'user', false, 0,
+        telephone, role, is_banned, solde, revenu_auj, tt_revenucumule, revenu_auj_jour
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'user', false, $9, $9, $9,
         (now() AT TIME ZONE 'Africa/Lagos')::date)`,
       [
         actor.id,
@@ -221,8 +224,17 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
         country,
         whatsapp,
         telephone,
+        signupBonus,
       ],
     );
+
+    if (signupBonus > 0) {
+      await client.query(
+        `INSERT INTO bonus_user (id, type_bonus, montant)
+         VALUES ($1, 'signup_bonus', $2)`,
+        [actor.id, signupBonus],
+      );
+    }
 
     await client.query(
       `INSERT INTO gains_cm

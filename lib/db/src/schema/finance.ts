@@ -163,6 +163,9 @@ export const platformSettings = pgTable("platform_settings", {
   minDepositAmount: integer("min_deposit_amount")
     .default(DEFAULT_PLATFORM_SETTINGS.min_deposit_amount)
     .notNull(),
+  signupBonusAmount: integer("signup_bonus_amount")
+    .default(DEFAULT_PLATFORM_SETTINGS.signup_bonus_amount)
+    .notNull(),
   minWithdrawalAmount: integer("min_withdrawal_amount")
     .default(DEFAULT_PLATFORM_SETTINGS.min_withdrawal_amount)
     .notNull(),

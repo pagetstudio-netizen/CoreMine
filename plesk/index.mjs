@@ -43565,6 +43565,7 @@ var init_platform_settings_defaults = __esm({
       min_deposit_amount: 3e3,
       min_withdrawal_amount: 1e3,
       withdrawal_fee_percent: 10,
+      signup_bonus_amount: 800,
       referral_level_1_percent: 20,
       referral_level_2_percent: 3,
       referral_level_3_percent: 2,
@@ -43714,6 +43715,7 @@ var init_finance = __esm({
     platformSettings = pgTable("platform_settings", {
       id: boolean2("id").primaryKey().default(true),
       minDepositAmount: integer2("min_deposit_amount").default(DEFAULT_PLATFORM_SETTINGS.min_deposit_amount).notNull(),
+      signupBonusAmount: integer2("signup_bonus_amount").default(DEFAULT_PLATFORM_SETTINGS.signup_bonus_amount).notNull(),
       minWithdrawalAmount: integer2("min_withdrawal_amount").default(DEFAULT_PLATFORM_SETTINGS.min_withdrawal_amount).notNull(),
       withdrawalFeePercent: smallint("withdrawal_fee_percent").default(DEFAULT_PLATFORM_SETTINGS.withdrawal_fee_percent).notNull(),
       referralLevel1Percent: smallint("referral_level_1_percent").default(DEFAULT_PLATFORM_SETTINGS.referral_level_1_percent).notNull(),
@@ -50542,7 +50544,8 @@ init_src();
 async function getPlatformSettings(client) {
   const result = await client.query(
     `SELECT min_deposit_amount, min_withdrawal_amount,
-            withdrawal_fee_percent, referral_level_1_percent,
+            withdrawal_fee_percent, signup_bonus_amount,
+            referral_level_1_percent,
             referral_level_2_percent, referral_level_3_percent,
             max_withdrawals_per_day, withdrawal_days_mask,
             withdrawal_start_time, withdrawal_end_time,
@@ -50561,6 +50564,9 @@ async function getPlatformSettings(client) {
     ),
     withdrawal_fee_percent: Number(
       row?.withdrawal_fee_percent ?? DEFAULT_PLATFORM_SETTINGS.withdrawal_fee_percent
+    ),
+    signup_bonus_amount: Number(
+      row?.signup_bonus_amount ?? DEFAULT_PLATFORM_SETTINGS.signup_bonus_amount
     ),
     referral_level_1_percent: Number(
       row?.referral_level_1_percent ?? DEFAULT_PLATFORM_SETTINGS.referral_level_1_percent
@@ -51309,11 +51315,13 @@ async function initializeProfile(args, user) {
       }
     }
     const invitationCode = `1${Math.floor(Math.random() * 1e10).toString().padStart(10, "0")}`;
+    const settings = await getPlatformSettings(client);
+    const signupBonus = Math.max(0, Math.round(settings.signup_bonus_amount || 0));
     await client.query(
       `INSERT INTO "user" (
         id, email, code_invitation, code_parrain, parrain_id, pays, whatsapp,
-        telephone, role, is_banned, revenu_auj, revenu_auj_jour
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'user', false, 0,
+        telephone, role, is_banned, solde, revenu_auj, tt_revenucumule, revenu_auj_jour
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'user', false, $9, $9, $9,
         (now() AT TIME ZONE 'Africa/Lagos')::date)`,
       [
         actor.id,
@@ -51323,9 +51331,17 @@ async function initializeProfile(args, user) {
         sponsorId,
         country,
         whatsapp,
-        telephone
+        telephone,
+        signupBonus
       ]
     );
+    if (signupBonus > 0) {
+      await client.query(
+        `INSERT INTO bonus_user (id, type_bonus, montant)
+         VALUES ($1, 'signup_bonus', $2)`,
+        [actor.id, signupBonus]
+      );
+    }
     await client.query(
       `INSERT INTO gains_cm
         (id, "niv_cmD", "niv_cmF", "qts_D", "qts_F", "Info", collecte, taux)
@@ -52862,21 +52878,24 @@ var adminRpcHandlers = {
     if (!validTimeZone(timezone)) {
       throw new RpcError("invalid_withdrawal_timezone", 400, "22023");
     }
+    const signupBonus = args.p_signup_bonus_amount !== void 0 && args.p_signup_bonus_amount !== null ? integerBetween(args, "p_signup_bonus_amount", 0, 1e9) : 800;
     await client.query(
       `INSERT INTO platform_settings (
            id, min_deposit_amount, min_withdrawal_amount,
-           withdrawal_fee_percent, referral_level_1_percent,
+           withdrawal_fee_percent, signup_bonus_amount,
+           referral_level_1_percent,
            referral_level_2_percent, referral_level_3_percent,
            max_withdrawals_per_day, withdrawal_days_mask,
            withdrawal_start_time, withdrawal_end_time, withdrawal_timezone,
            withdrawal_processing_hours, updated_by, updated_at
          ) VALUES (
-           true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now()
+           true, $1, $2, $3, $14, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now()
          )
          ON CONFLICT (id) DO UPDATE SET
            min_deposit_amount = EXCLUDED.min_deposit_amount,
            min_withdrawal_amount = EXCLUDED.min_withdrawal_amount,
            withdrawal_fee_percent = EXCLUDED.withdrawal_fee_percent,
+           signup_bonus_amount = EXCLUDED.signup_bonus_amount,
            referral_level_1_percent = EXCLUDED.referral_level_1_percent,
            referral_level_2_percent = EXCLUDED.referral_level_2_percent,
            referral_level_3_percent = EXCLUDED.referral_level_3_percent,
@@ -52901,7 +52920,8 @@ var adminRpcHandlers = {
         endTime,
         timezone,
         processingHours,
-        actor.id
+        actor.id,
+        signupBonus
       ]
     );
     await recordAdminAction(
@@ -52913,6 +52933,7 @@ var adminRpcHandlers = {
         min_deposit_amount: minDeposit,
         min_withdrawal_amount: minWithdrawal,
         withdrawal_fee_percent: withdrawalFee,
+        signup_bonus_amount: signupBonus,
         referral_level_1_percent: referralLevel1,
         referral_level_2_percent: referralLevel2,
         referral_level_3_percent: referralLevel3,

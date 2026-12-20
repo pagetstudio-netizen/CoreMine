@@ -13068,6 +13068,7 @@ var DEFAULT_PLATFORM_SETTINGS = {
   min_deposit_amount: 3e3,
   min_withdrawal_amount: 1e3,
   withdrawal_fee_percent: 10,
+  signup_bonus_amount: 800,
   referral_level_1_percent: 20,
   referral_level_2_percent: 3,
   referral_level_3_percent: 2,
@@ -13208,6 +13209,7 @@ var withdrawalSettings = pgTable("withdrawal_settings", {
 var platformSettings = pgTable("platform_settings", {
   id: boolean("id").primaryKey().default(true),
   minDepositAmount: integer("min_deposit_amount").default(DEFAULT_PLATFORM_SETTINGS.min_deposit_amount).notNull(),
+  signupBonusAmount: integer("signup_bonus_amount").default(DEFAULT_PLATFORM_SETTINGS.signup_bonus_amount).notNull(),
   minWithdrawalAmount: integer("min_withdrawal_amount").default(DEFAULT_PLATFORM_SETTINGS.min_withdrawal_amount).notNull(),
   withdrawalFeePercent: smallint("withdrawal_fee_percent").default(DEFAULT_PLATFORM_SETTINGS.withdrawal_fee_percent).notNull(),
   referralLevel1Percent: smallint("referral_level_1_percent").default(DEFAULT_PLATFORM_SETTINGS.referral_level_1_percent).notNull(),

@@ -1130,22 +1130,29 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       if (!validTimeZone(timezone)) {
         throw new RpcError("invalid_withdrawal_timezone", 400, "22023");
       }
+      const signupBonus =
+        args.p_signup_bonus_amount !== undefined &&
+        args.p_signup_bonus_amount !== null
+          ? integerBetween(args, "p_signup_bonus_amount", 0, 1_000_000_000)
+          : 800;
 
       await client.query(
         `INSERT INTO platform_settings (
            id, min_deposit_amount, min_withdrawal_amount,
-           withdrawal_fee_percent, referral_level_1_percent,
+           withdrawal_fee_percent, signup_bonus_amount,
+           referral_level_1_percent,
            referral_level_2_percent, referral_level_3_percent,
            max_withdrawals_per_day, withdrawal_days_mask,
            withdrawal_start_time, withdrawal_end_time, withdrawal_timezone,
            withdrawal_processing_hours, updated_by, updated_at
          ) VALUES (
-           true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now()
+           true, $1, $2, $3, $14, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now()
          )
          ON CONFLICT (id) DO UPDATE SET
            min_deposit_amount = EXCLUDED.min_deposit_amount,
            min_withdrawal_amount = EXCLUDED.min_withdrawal_amount,
            withdrawal_fee_percent = EXCLUDED.withdrawal_fee_percent,
+           signup_bonus_amount = EXCLUDED.signup_bonus_amount,
            referral_level_1_percent = EXCLUDED.referral_level_1_percent,
            referral_level_2_percent = EXCLUDED.referral_level_2_percent,
            referral_level_3_percent = EXCLUDED.referral_level_3_percent,
@@ -1171,6 +1178,7 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
           timezone,
           processingHours,
           actor.id,
+          signupBonus,
         ],
       );
       await recordAdminAction(
@@ -1182,6 +1190,7 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
           min_deposit_amount: minDeposit,
           min_withdrawal_amount: minWithdrawal,
           withdrawal_fee_percent: withdrawalFee,
+          signup_bonus_amount: signupBonus,
           referral_level_1_percent: referralLevel1,
           referral_level_2_percent: referralLevel2,
           referral_level_3_percent: referralLevel3,
