@@ -399,43 +399,54 @@ d'invitation */
                                                   mainAxisSize:
                                                       MainAxisSize.max,
                                                   children: [
-                                                    Text(
-                                                      FFLocalizations.of(
-                                                              context)
-                                                          .getText(
-                                                        'qzblrfw2' /* https://coremine.io... */,
+                                                    ConstrainedBox(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                        maxWidth: 165.0,
                                                       ),
-                                                      style:
-                                                          FlutterFlowTheme.of(
-                                                                  context)
-                                                              .bodyMedium
-                                                              .override(
-                                                                font:
-                                                                    GoogleFonts
-                                                                        .inter(
-                                                                  fontWeight: FlutterFlowTheme.of(
+                                                      child: Text(
+                                                        displayInvitationLinkPreview(
+                                                          columnUserRow
+                                                              ?.codeInvitation,
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: FlutterFlowTheme
+                                                                .of(context)
+                                                            .bodyMedium
+                                                            .override(
+                                                              font: GoogleFonts
+                                                                  .inter(
+                                                                fontWeight:
+                                                                    FlutterFlowTheme.of(
+                                                                            context)
+                                                                        .bodyMedium
+                                                                        .fontWeight,
+                                                                fontStyle:
+                                                                    FlutterFlowTheme.of(
+                                                                            context)
+                                                                        .bodyMedium
+                                                                        .fontStyle,
+                                                              ),
+                                                              color:
+                                                                  FlutterFlowTheme
+                                                                          .of(context)
+                                                                      .warning,
+                                                              letterSpacing:
+                                                                  0.0,
+                                                              fontWeight:
+                                                                  FlutterFlowTheme.of(
                                                                           context)
                                                                       .bodyMedium
                                                                       .fontWeight,
-                                                                  fontStyle: FlutterFlowTheme.of(
+                                                              fontStyle:
+                                                                  FlutterFlowTheme.of(
                                                                           context)
                                                                       .bodyMedium
                                                                       .fontStyle,
-                                                                ),
-                                                                color: FlutterFlowTheme.of(
-                                                                        context)
-                                                                    .warning,
-                                                                letterSpacing:
-                                                                    0.0,
-                                                                fontWeight: FlutterFlowTheme.of(
-                                                                        context)
-                                                                    .bodyMedium
-                                                                    .fontWeight,
-                                                                fontStyle: FlutterFlowTheme.of(
-                                                                        context)
-                                                                    .bodyMedium
-                                                                    .fontStyle,
-                                                              ),
+                                                            ),
+                                                      ),
                                                     ),
                                                     Builder(
                                                       builder: (context) =>
@@ -449,6 +460,27 @@ d'invitation */
                                                         highlightColor:
                                                             Colors.transparent,
                                                         onTap: () async {
+                                                          final invitationCode =
+                                                              columnUserRow
+                                                                  ?.codeInvitation
+                                                                  ?.trim();
+                                                          if (invitationCode ==
+                                                                  null ||
+                                                              invitationCode
+                                                                  .isEmpty) {
+                                                            return;
+                                                          }
+                                                          await Clipboard
+                                                              .setData(
+                                                            ClipboardData(
+                                                              text:
+                                                                  buildInvitationLink(
+                                                                invitationCode,
+                                                              ),
+                                                            ),
+                                                          );
+                                                          if (!context.mounted)
+                                                            return;
                                                           await showDialog(
                                                             context: context,
                                                             builder:
