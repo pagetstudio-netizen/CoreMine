@@ -84,3 +84,87 @@ mtime_ms = 1790615030000
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/c038ce4b-e188-4601-96a0-c22479295677/57d981b5-4aca-4934-b1be-e237aa8c111a"
 storage_version_token = "1797765307962856"
 content_type = "image/png"
+
+[[outputs]]
+id = "CcyyEaa4erffolh1WArUt"
+uri = "file://artifacts/core-mine/core_mine/assets/images/17854724843760685844109.jpg"
+type = "image"
+title = "Photo 1 — Lancement officiel du projet P2P CoreMine"
+description = "Photo des partenaires réunis pour le lancement officiel du projet P2P renforcé de CoreMine."
+logical_id = "f34215b4-5192-481f-b735-92c9774f5e79"
+content_hash = "sha256:700674b84f8c70c931d8cf1f486f7048d25dd15d17d1a60863912fcde6baee23"
+size = 83524
+mtime_ms = 1790615032000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/f34215b4-5192-481f-b735-92c9774f5e79/62b9ce54-962b-4dfa-882e-9d71b16b6dc6"
+storage_version_token = "1797765440913811"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "R4X6JZvnvJaR0cMzzVGqT"
+uri = "file://artifacts/core-mine/core_mine/assets/images/17854016175584025321788.jpg"
+type = "image"
+title = "Photo 2 — Session de partage physique (Équipe)"
+description = "Session de partage physique CoreMine avec l’équipe pour le plan de développement régional."
+logical_id = "902d2001-ded2-47b5-8f6b-63af53a3bb7d"
+content_hash = "sha256:3a6e7d809da74366d0911dca59bfc737095849ad707c9de0d52c7c4662fea5e0"
+size = 94428
+mtime_ms = 1790615034000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/902d2001-ded2-47b5-8f6b-63af53a3bb7d/54cee5c8-384a-451b-824b-93876c14797e"
+storage_version_token = "1797765441293526"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "63-IRUEqBXm7ue7opwj6c"
+uri = "file://artifacts/core-mine/core_mine/assets/images/17852932356588336521299.jpg"
+type = "image"
+title = "Photo 3 — Roadshow physique CoreMine"
+description = "Photo du roadshow physique de CoreMine."
+logical_id = "a9fc0496-c3d0-4959-b56e-ba8e97393c38"
+content_hash = "sha256:d054e738ba87023fa54af35510a31f4a0809b0f3f2e203a1e57e1828fa72fd6e"
+size = 72019
+mtime_ms = 1790615032000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/a9fc0496-c3d0-4959-b56e-ba8e97393c38/7af746a1-bd00-45df-9811-ee7d5b05f86e"
+storage_version_token = "1797765441651497"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "1j9JLNZR0hILyMA4_-Xb1"
+uri = "file://artifacts/core-mine/core_mine/assets/images/17851695772973464335602.jpg"
+type = "image"
+title = "Photo 4 — Siège de CoreMine à Singapour"
+description = "Photo du siège officiel de CoreMine à Singapour."
+logical_id = "976976ad-53cf-4c96-ae5d-68ae8b1c0af1"
+content_hash = "sha256:204020bcca8dbf785bd3fe0a45a20e37bca44f3bde392d7f0c89c12711c966bc"
+size = 91254
+mtime_ms = 1790615032000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/976976ad-53cf-4c96-ae5d-68ae8b1c0af1/b93ac830-fd9f-4728-81b2-1b00c83a8abf"
+storage_version_token = "1797765442021718"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "5JboHb6Hn5wbXio9Cy0ga"
+uri = "file://artifacts/core-mine/core_mine/assets/images/17847027884496470745886.jpg"
+type = "image"
+title = "Photo 5 — Visuel entreprise CoreMine"
+description = "Photo d’illustration entreprise présente dans l’application."
+logical_id = "55828a65-33fe-4d38-8696-bb06b83a8d86"
+content_hash = "sha256:39dd8553a18cf2e06cee3d8a8d6e3e32f8509890fdf1e74f16ca07ed91468550"
+size = 69524
+mtime_ms = 1790615048000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/55828a65-33fe-4d38-8696-bb06b83a8d86/ec464142-cd92-4add-b580-41bcefc1d458"
+storage_version_token = "1797765442387419"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "E1Iie1zB_t3GCLqU007IW"
+uri = "file://artifacts/core-mine/core_mine/assets/images/17833204806539581969500.jpg"
+type = "image"
+title = "Photo 6 — Visuel de fond CoreMine"
+description = "Image de fond officielle de l’application CoreMine."
+logical_id = "85c6e7df-ef57-48a1-86ec-501b563c1df2"
+content_hash = "sha256:94c69ba1ff7c4ca3fdbdfecd86193d9492db82b7971099006db9ad78da511651"
+size = 51685
+mtime_ms = 1790615032000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/85c6e7df-ef57-48a1-86ec-501b563c1df2/dc91b33f-762f-4f50-8bfd-46d64b7b28d2"
+storage_version_token = "1797765442759595"
+content_type = "image/jpeg"
