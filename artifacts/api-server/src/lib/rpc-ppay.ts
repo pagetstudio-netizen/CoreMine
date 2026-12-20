@@ -38,6 +38,7 @@ interface PPayTransactionRow {
   ppay_provider_order_id: string | null;
   ppay_state: number | null;
   ppay_submitted_at: Date | null;
+  ppay_pay_data: string | null;
   email: string | null;
   telephone: string | null;
   whatsapp: string | null;
@@ -78,7 +79,9 @@ async function loadTransaction(
        ${kind === "withdrawal" ? "transaction.adresse" : "NULL::text AS adresse"},
        transaction.ppay_country_iso, transaction.ppay_merchant_order_no,
        transaction.ppay_provider_order_id, transaction.ppay_state,
-       transaction.ppay_submitted_at, profile.email, profile.telephone,
+        transaction.ppay_submitted_at,
+        ${kind === "deposit" ? "transaction.ppay_pay_data" : "NULL::text AS ppay_pay_data"},
+        profile.email, profile.telephone,
        profile.whatsapp, account.phone AS auth_phone, card.nom_client AS account_name,
        card.numero AS account_number, card.methode AS account_operator,
        country.symbole_devise AS currency_symbol,
@@ -329,6 +332,72 @@ async function submitOrder(args: Args, user: AuthenticatedUser | undefined) {
        SET ppay_error_message = $2, ppay_checked_at = now()
        WHERE num = $1 AND ppay_merchant_order_no IS NOT NULL`,
       [num, message.slice(0, 500)],
+    );
+    throw new RpcError(message, 502, "P0001");
+  }
+}
+
+export async function submitUserPPayDeposit(
+  num: number,
+  ownerId: string,
+): Promise<void> {
+  const row = await loadTransaction("deposit", num);
+  if (!row || row.id !== ownerId) {
+    throw new RpcError("ppay_transaction_not_found", 404, "P0002");
+  }
+  if (row.reseau !== "PPay") {
+    throw new RpcError("ppay_only_supports_ppay_deposits", 400, "22023");
+  }
+
+  const terminal = await pool.query<{ termine: boolean; rejete: boolean }>(
+    `SELECT termine, rejete FROM recharge WHERE num = $1 AND id = $2`,
+    [num, ownerId],
+  );
+  if (!terminal.rows[0]) {
+    throw new RpcError("ppay_transaction_not_found", 404, "P0002");
+  }
+  if (terminal.rows[0].termine || terminal.rows[0].rejete) {
+    throw new RpcError("ppay_transaction_already_reviewed", 409, "P0001");
+  }
+
+  // Retries for the same request must not create a second PPay order.
+  // If the first provider response was interrupted, query the saved order.
+  if (row.ppay_merchant_order_no) {
+    if (row.ppay_pay_data || row.ppay_provider_order_id || row.ppay_state !== null) {
+      return;
+    }
+    try {
+      const iso = row.ppay_country_iso ?? row.country_iso ?? "";
+      const response = await ppayRequest(
+        ppayCredentials(iso),
+        "/api/pay/query",
+        { mchOrderNo: row.ppay_merchant_order_no },
+      );
+      await saveProviderResponse("deposit", num, response, true);
+      return;
+    } catch (error) {
+      if (error instanceof RpcError) throw error;
+      const message =
+        error instanceof Error ? error.message : "ppay_provider_request_failed";
+      await pool.query(
+        `UPDATE recharge SET ppay_error_message = $3, ppay_checked_at = now()
+         WHERE num = $1 AND id = $2`,
+        [num, ownerId, message.slice(0, 500)],
+      );
+      throw new RpcError(message, 502, "P0001");
+    }
+  }
+
+  try {
+    await sendDeposit(row, num);
+  } catch (error) {
+    if (error instanceof RpcError) throw error;
+    const message =
+      error instanceof Error ? error.message : "ppay_provider_request_failed";
+    await pool.query(
+      `UPDATE recharge SET ppay_error_message = $3, ppay_checked_at = now()
+       WHERE num = $1 AND id = $2 AND ppay_merchant_order_no IS NOT NULL`,
+      [num, ownerId, message.slice(0, 500)],
     );
     throw new RpcError(message, 502, "P0001");
   }

@@ -97,8 +97,23 @@ app.use(
   "/api",
   apiIpRateLimit,
   blockBannedIp,
-  express.json({ limit: "64kb" }),
+  express.json({ limit: "64kb", strict: false }),
   express.urlencoded({ extended: false, limit: "64kb" }),
+  (req, res, next) => {
+    if (req.body === null) {
+      req.body = {};
+    } else if (
+      req.body !== undefined &&
+      (typeof req.body !== "object" || Array.isArray(req.body))
+    ) {
+      res.status(400).json({
+        code: "invalid_request",
+        message: "The request body must be a JSON object.",
+      });
+      return;
+    }
+    next();
+  },
   router,
 );
 app.use(

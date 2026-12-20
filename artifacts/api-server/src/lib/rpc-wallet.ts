@@ -10,6 +10,7 @@ import {
   stringArg,
 } from "./rpc-utils";
 import { getPlatformSettings } from "./platform-settings";
+import { submitUserPPayDeposit } from "./rpc-ppay";
 import {
   ppayCountry,
   ppayCredentials,
@@ -253,7 +254,7 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
       throw new RpcError("valid_deposit_number_required", 400, "22023");
     }
   }
-  return inTransaction(async (client) => {
+  const rechargeNum = await inTransaction(async (client) => {
     if (
       network !== "Online" &&
       network !== "USDT" &&
@@ -325,6 +326,10 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
     );
     return inserted.rows[0].num;
   });
+  if (network === "PPay") {
+    await submitUserPPayDeposit(rechargeNum, actor.id);
+  }
+  return rechargeNum;
 }
 
 async function myPPayDepositStatus(

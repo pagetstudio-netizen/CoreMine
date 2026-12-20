@@ -2,8 +2,6 @@ import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/components/inviter_widget.dart';
 import '/components/lotterie_widget.dart';
-import '/support/support_chat_button.dart';
-import '/bonus/bonus_code_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_toggle_icon.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -12,7 +10,6 @@ import 'dart:ui';
 import '/index.dart';
 import 'dart:async';
 import 'package:carousel_slider/carousel_slider.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Container, Image;
 import '/flutter_flow/html_asset_image.dart';
 import 'package:flutter/scheduler.dart';
@@ -74,21 +71,6 @@ class _HomeWidgetState extends State<HomeWidget> {
       child: Scaffold(
         key: scaffoldKey,
         backgroundColor: FlutterFlowTheme.of(context).primaryText,
-        floatingActionButton: Padding(
-          padding: const EdgeInsets.only(bottom: 72),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              BonusCodeButton(onRedeemed: () {
-                if (mounted) {
-                  safeSetState(() => _model.requestCompleter = null);
-                }
-              }),
-              const SizedBox(height: 14),
-              const SupportChatButton(),
-            ],
-          ),
-        ),
         body: Column(
           mainAxisSize: MainAxisSize.max,
           children: [

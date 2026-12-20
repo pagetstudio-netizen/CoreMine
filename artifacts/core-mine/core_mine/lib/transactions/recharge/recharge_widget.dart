@@ -182,7 +182,7 @@ class _RechargeWidgetState extends State<RechargeWidget> {
       await _loadLatestPPayDeposit();
       if (mounted) {
         _showDepositMessage(
-          'Demande envoyée. L’administration la transmettra à PPay.',
+          'Demande transmise à PPay. Suivez les instructions affichées pour terminer le paiement.',
         );
       }
     } catch (error) {
@@ -192,6 +192,11 @@ class _RechargeWidgetState extends State<RechargeWidget> {
           : null;
       final message = errorText.contains('deposit_country_must_match_registration')
           ? 'Utilisez le pays sélectionné lors de votre inscription.'
+          : errorText.contains('ppay_customer_phone_invalid_')
+              ? 'Le numéro de votre inscription ne respecte pas le format requis par PPay pour ce pays.'
+              : errorText.contains('ppay_provider') ||
+                      errorText.contains('ppay_credentials_missing')
+                  ? 'Impossible de démarrer le paiement PPay. Réessaie plus tard.'
           : currentMinimum != null
               ? 'Le montant minimum de dépôt est de $currentMinimum FCFA.'
               : 'Impossible d’envoyer la demande de dépôt. Réessaie.';
@@ -236,7 +241,7 @@ class _RechargeWidgetState extends State<RechargeWidget> {
         payData.isNotEmpty;
     final ref = deposit['ppay_provider_order_id']?.toString() ??
         deposit['ppay_merchant_order_no']?.toString() ??
-        'En attente d’envoi par l’administration';
+        'En attente de référence PPay';
     return Card(
       color: const Color(0xB014181B),
       child: Padding(

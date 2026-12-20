@@ -5,6 +5,7 @@ import {
   verifyPPaySignature,
   type PPayFields,
 } from "../lib/ppay";
+import { applyBalanceDelta, inTransaction } from "../lib/rpc-utils";
 
 const router: IRouter = Router();
 
@@ -56,9 +57,6 @@ async function handleCallback(
     res.status(400).type("text/plain").send("fail");
     return;
   }
-  const table = kind === "payin" ? "recharge" : "retrait";
-  const amountCheck =
-    kind === "payin" ? "montant * 100 = $3" : "coalesce(montant_net, montant) * 100 = $3";
   const providerId =
     kind === "payin"
       ? typeof fields.payOrderId === "string"
@@ -73,51 +71,96 @@ async function handleCallback(
   const errorMessage =
     typeof fields.errMsg === "string" ? fields.errMsg.slice(0, 500) : null;
 
-  const result =
-    kind === "payout"
-      ? await pool.query(
-          `UPDATE ${table} SET
-             ppay_provider_order_id = coalesce($4, ppay_provider_order_id),
-             ppay_state = $5,
-             ppay_channel_order_no = coalesce($6, ppay_channel_order_no),
-             ppay_voucher = coalesce($7, ppay_voucher),
-             ppay_error_message = coalesce($8, ppay_error_message),
-             ppay_checked_at = now()
-           WHERE ppay_merchant_order_no = $1
-             AND upper(ppay_country_iso) = $2
-             AND ${amountCheck}`,
-          [
-            merchantOrderNo,
-            credential.country.iso,
-            amount,
-            providerId,
-            state,
-            channelOrderNo,
-            voucher,
-            errorMessage,
-          ],
-        )
-      : await pool.query(
-          `UPDATE ${table} SET
-             ppay_provider_order_id = coalesce($4, ppay_provider_order_id),
-             ppay_state = $5,
-             ppay_channel_order_no = coalesce($6, ppay_channel_order_no),
-             ppay_error_message = coalesce($7, ppay_error_message),
-             ppay_checked_at = now()
-           WHERE ppay_merchant_order_no = $1
-             AND upper(ppay_country_iso) = $2
-             AND ${amountCheck}`,
-          [
-            merchantOrderNo,
-            credential.country.iso,
-            amount,
-            providerId,
-            state,
-            channelOrderNo,
-            errorMessage,
-          ],
+  let updated = false;
+  if (kind === "payin") {
+    updated = await inTransaction(async (client) => {
+      const transaction = await client.query<{
+        id: string;
+        montant: number;
+        termine: boolean | null;
+      }>(
+        `SELECT id, montant, termine
+         FROM recharge
+         WHERE ppay_merchant_order_no = $1
+           AND upper(ppay_country_iso) = $2
+           AND montant * 100 = $3
+         FOR UPDATE`,
+        [merchantOrderNo, credential.country.iso, amount],
+      );
+      const row = transaction.rows[0];
+      if (!row) return false;
+
+      await client.query(
+        `UPDATE recharge SET
+           ppay_provider_order_id = coalesce($4, ppay_provider_order_id),
+           ppay_state = $5,
+           ppay_channel_order_no = coalesce($6, ppay_channel_order_no),
+           ppay_error_message = CASE
+             WHEN $5 = 2 THEN NULL
+             ELSE coalesce($7, ppay_error_message)
+           END,
+           ppay_checked_at = now(),
+           termine = CASE WHEN $5 = 2 THEN TRUE ELSE termine END,
+           rejete = CASE
+             WHEN $5 = 2 THEN FALSE
+             WHEN $5 IN (3, 4, 5, 6) AND termine IS NOT TRUE THEN TRUE
+             ELSE rejete
+           END,
+           traitement = CASE
+             WHEN $5 = 2 OR $5 IN (3, 4, 5, 6) THEN FALSE
+             ELSE traitement
+           END
+         WHERE ppay_merchant_order_no = $1
+           AND upper(ppay_country_iso) = $2
+           AND montant * 100 = $3`,
+        [
+          merchantOrderNo,
+          credential.country.iso,
+          amount,
+          providerId,
+          state,
+          channelOrderNo,
+          errorMessage,
+        ],
+      );
+
+      if (state === 2 && row.termine !== true) {
+        const balance = await applyBalanceDelta(client, row.id, Number(row.montant));
+        if (balance === null) throw new Error("ppay_payin_user_not_found");
+        await client.query(
+          `UPDATE "user" SET tt_recharge = coalesce(tt_recharge, 0) + $1
+           WHERE id = $2`,
+          [row.montant, row.id],
         );
-  if (!result.rowCount) {
+      }
+      return true;
+    });
+  } else {
+    const result = await pool.query(
+      `UPDATE retrait SET
+         ppay_provider_order_id = coalesce($4, ppay_provider_order_id),
+         ppay_state = $5,
+         ppay_channel_order_no = coalesce($6, ppay_channel_order_no),
+         ppay_voucher = coalesce($7, ppay_voucher),
+         ppay_error_message = coalesce($8, ppay_error_message),
+         ppay_checked_at = now()
+       WHERE ppay_merchant_order_no = $1
+         AND upper(ppay_country_iso) = $2
+         AND coalesce(montant_net, montant) * 100 = $3`,
+      [
+        merchantOrderNo,
+        credential.country.iso,
+        amount,
+        providerId,
+        state,
+        channelOrderNo,
+        voucher,
+        errorMessage,
+      ],
+    );
+    updated = Boolean(result.rowCount);
+  }
+  if (!updated) {
     res.status(400).type("text/plain").send("fail");
     return;
   }

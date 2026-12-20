@@ -10,6 +10,7 @@ import 'dart:ui';
 import '/flutter_flow/custom_functions.dart' as functions;
 import '/index.dart';
 import 'package:flutter/material.dart' hide Container, Image;
+import 'package:flutter/services.dart';
 import '/flutter_flow/html_asset_image.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -1377,7 +1378,7 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                                         enabled:
                                                                             true,
                                                                         readOnly:
-                                                                            true,
+                                                                            false,
                                                                         obscureText:
                                                                             false,
                                                                         decoration:
@@ -1479,10 +1480,22 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                                             ),
                                                                         keyboardType:
                                                                             TextInputType.number,
+                                                                        inputFormatters: [
+                                                                          FilteringTextInputFormatter
+                                                                              .digitsOnly,
+                                                                        ],
+                                                                        onChanged:
+                                                                            (_) =>
+                                                                                safeSetState(() {
+                                                                          _model.requestId =
+                                                                              null;
+                                                                          _model.requestFingerprint =
+                                                                              null;
+                                                                        }),
                                                                         cursorColor:
                                                                             FlutterFlowTheme.of(context).primaryText,
                                                                         enableInteractiveSelection:
-                                                                            false,
+                                                                            true,
                                                                         validator: _model
                                                                             .textController2Validator
                                                                             .asValidator(context),
@@ -2215,6 +2228,12 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                     final amount = int.tryParse(
                                                         _model.textController2
                                                             .text);
+                                                    final minimum =
+                                                        _minimumWithdrawalAmount;
+                                                    final balance =
+                                                        (columnUserRow?.solde ??
+                                                                0)
+                                                            .floor();
                                                     if (account == null) {
                                                       ScaffoldMessenger.of(
                                                               context)
@@ -2228,8 +2247,9 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                       return;
                                                     }
                                                     if (amount == null ||
-                                                        !_availableWithdrawalAmounts
-                                                            .contains(amount) ||
+                                                        minimum == null ||
+                                                        amount < minimum ||
+                                                        amount > balance ||
                                                         account.methode
                                                             .trim()
                                                             .isEmpty ||
@@ -2241,7 +2261,15 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                           .showSnackBar(
                                                         SnackBar(
                                                           content: Text(
-                                                            'Choisis un montant et vérifie ton compte de retrait.',
+                                                            amount == null
+                                                                ? 'Saisis un montant de retrait.'
+                                                                : minimum == null
+                                                                    ? 'Impossible de charger le montant minimum.'
+                                                                    : amount < minimum
+                                                                        ? 'Le retrait minimum est de $minimum FCFA.'
+                                                                        : amount > balance
+                                                                            ? 'Solde insuffisant.'
+                                                                            : 'Vérifie ton compte de retrait.',
                                                           ),
                                                           backgroundColor:
                                                               const Color(
