@@ -729,6 +729,17 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                     row.getField<String>('user_telephone');
                 final invitationCode = row.getField<String>('code_invitation');
                 final sponsorCode = row.getField<String>('code_parrain');
+                final userCountry = row.getField<String>('pays')?.trim();
+                final ppayCountry = row.ppayCountryIso?.trim();
+                final countryDisplay = [
+                  if (userCountry != null && userCountry.isNotEmpty)
+                    userCountry,
+                  if (ppayCountry != null &&
+                      ppayCountry.isNotEmpty &&
+                      ppayCountry.toLowerCase() !=
+                          (userCountry ?? '').toLowerCase())
+                    ppayCountry,
+                ].join(' · ');
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Card(
@@ -822,6 +833,10 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                             ),
                           ],
                           const SizedBox(height: 8),
+                          Text(
+                            'Pays : ${countryDisplay.isNotEmpty ? countryDisplay : 'Non renseigné'}',
+                          ),
+                          const SizedBox(height: 6),
                           Text('Méthode : ${row.methode ?? '—'}'),
                           if (row.ppayMerchantOrderNo != null) ...[
                             const SizedBox(height: 8),
@@ -834,10 +849,23 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                             if (row.ppayErrorMessage?.isNotEmpty == true)
                               Text('Détail PPay : ${row.ppayErrorMessage}'),
                           ],
-                          const SizedBox(height: 10),
-                          Text('Adresse : ${row.adresse ?? '—'}'),
-                          const SizedBox(height: 10),
-                          Text('Frais : $fee F · À envoyer : $net F'),
+                          const SizedBox(height: 8),
+                          _AdminReferenceRow(
+                            label: 'Numéro de retrait',
+                            value: row.adresse,
+                          ),
+                          const SizedBox(height: 6),
+                          _AdminReferenceRow(
+                            label: 'Montant brut',
+                            value: '$gross F',
+                            copyValue: '$gross',
+                          ),
+                          const SizedBox(height: 6),
+                          _AdminReferenceRow(
+                            label: 'Frais : $fee F · À envoyer',
+                            value: '$net F',
+                            copyValue: '$net',
+                          ),
                           const SizedBox(height: 10),
                           Text('Demande : ${_date(row.createdAt)}'),
                           if (row.id != null) ...[
@@ -979,12 +1007,14 @@ class _AdminReferenceRow extends StatelessWidget {
   const _AdminReferenceRow({
     required this.label,
     required this.value,
+    this.copyValue,
     this.emptyText = '—',
     this.onEdit,
   });
 
   final String label;
   final String? value;
+  final String? copyValue;
   final String emptyText;
   final VoidCallback? onEdit;
 
@@ -992,6 +1022,9 @@ class _AdminReferenceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final trimmed = value?.trim() ?? '';
     final hasValue = trimmed.isNotEmpty;
+    final textToCopy = (copyValue?.trim().isNotEmpty == true)
+        ? copyValue!.trim()
+        : trimmed;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -1008,12 +1041,12 @@ class _AdminReferenceRow extends StatelessWidget {
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.copy_rounded, size: 17, color: adminMuted),
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: trimmed));
+              await Clipboard.setData(ClipboardData(text: textToCopy));
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).hideCurrentSnackBar();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('$label copiée : $trimmed'),
+                  content: Text('$label copié : $textToCopy'),
                   duration: const Duration(seconds: 2),
                 ),
               );
