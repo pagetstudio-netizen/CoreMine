@@ -14,3 +14,73 @@ mtime_ms = 1797668607647
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/53d3e84b-b151-4b58-ada9-eefea61a0cdb/a3c4820c-c5d4-4ddc-b28e-ac87f7db1999"
 storage_version_token = "1797668612393908"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "DsdiIkIn-uDSBaZPl4f0c"
+uri = "file://generated-artifacts/coremine-logos-et-images.zip"
+type = "unspecified"
+title = "Pack complet — Logos et images CoreMine (ZIP)"
+description = "Archive organisée en 3 dossiers : logos/, images-produits/ (8 visuels Core + emblème) et photos-entreprise/ (bannières et communauté)."
+logical_id = "39d1e05b-cc3a-4d26-9612-cedb3a9db827"
+content_hash = "sha256:a47ad0b3076570671afdd1c5947bebb8d3ca416d8dfca7f6ae5880195136d7ec"
+size = 1283290
+mtime_ms = 1797765298398
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/39d1e05b-cc3a-4d26-9612-cedb3a9db827/ba8bf187-6957-424b-b4e1-546d3c65c1b4"
+storage_version_token = "1797765306409323"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "NKbveYyK-OCPlz0qDUIYS"
+uri = "file://artifacts/core-mine/core_mine/web/logo-mine.png"
+type = "image"
+title = "Logo CoreMine (logo-mine.png)"
+description = "Logo principal de l’entreprise utilisé sur le site web."
+logical_id = "5bb7a7b1-ba3e-4b92-ad53-6127375f0fbd"
+content_hash = "sha256:1e09f06aa75abed43e5616893092441c2fb8a043002cb793512a93d273cf96a8"
+size = 3546
+mtime_ms = 1790615058000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/5bb7a7b1-ba3e-4b92-ad53-6127375f0fbd/963fcd9c-b4d3-4c46-ad04-a2a243d474c4"
+storage_version_token = "1797765306794658"
+content_type = "image/png"
+
+[[outputs]]
+id = "BkhfJN54j__f22GUF_PpQ"
+uri = "file://artifacts/core-mine/core_mine/web/icons/Icon-512.png"
+type = "image"
+title = "Icône / Logo HD 512×512 (Icon-512.png)"
+description = "Logo carré haute résolution (PWA / icône d’application)."
+logical_id = "3570a105-a4c0-4505-a233-0a4d80e338b0"
+content_hash = "sha256:27aa7ac7ac39ff0ebe4b4e64509e88eca8bf37cbfad7ad3fdd0195aa812ea40a"
+size = 7351
+mtime_ms = 1793095348000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/3570a105-a4c0-4505-a233-0a4d80e338b0/812339bc-d792-4331-aac7-93aa4adacf53"
+storage_version_token = "1797765307162463"
+content_type = "image/png"
+
+[[outputs]]
+id = "BHJLnViUnOvXFyuveKJcP"
+uri = "file://artifacts/core-mine/core_mine/assets/images/log_ob2.png"
+type = "image"
+title = "Logo d’authentification (log_ob2.png)"
+description = "Logo affiché sur la page de connexion."
+logical_id = "d1d595fe-c2f6-4a5e-8a1a-d48b0905dfff"
+content_hash = "sha256:6734faad1765f016befca89ba03bdd266c2bc5d1d79f62ca3d2f97fd766ef483"
+size = 5871
+mtime_ms = 1790615030000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/d1d595fe-c2f6-4a5e-8a1a-d48b0905dfff/371f17d2-882c-49ed-a84c-65df9c6ea7b0"
+storage_version_token = "1797765307572782"
+content_type = "image/png"
+
+[[outputs]]
+id = "hiy8hsXuhKGstxc1uHhrM"
+uri = "file://artifacts/core-mine/core_mine/assets/images/home_c1.png"
+type = "image"
+title = "Visuel produit / Accueil (home_c1.png)"
+description = "Image CoreMine utilisée sur l’accueil et les fiches produits Core 1 à Core 8."
+logical_id = "c038ce4b-e188-4601-96a0-c22479295677"
+content_hash = "sha256:c6c5c9a1cd7f90028ff814c96c398f6dc493def0fb73215edbafd42951374a0d"
+size = 3696
+mtime_ms = 1790615030000
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:9ca5f68f-c8b0-4725-9fe6-6e1b6925c6e9/c038ce4b-e188-4601-96a0-c22479295677/57d981b5-4aca-4934-b1be-e237aa8c111a"
+storage_version_token = "1797765307962856"
+content_type = "image/png"
