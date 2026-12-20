@@ -7,6 +7,7 @@ import '/custom_code/site_transaction_reference.dart';
 import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Container, Image;
+import 'package:flutter/services.dart';
 import '/flutter_flow/html_asset_image.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -55,16 +56,53 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
     String prefix,
     int number, {
     String? storedReference,
-  }) =>
-      SelectableText(
-        'Réf. ${siteTransactionReference(prefix, number, storedReference: storedReference)}',
-        maxLines: 2,
-        style: const TextStyle(
-          color: Colors.white70,
-          fontSize: 9,
-          height: 1.1,
+  }) {
+    final reference = siteTransactionReference(
+      prefix,
+      number,
+      storedReference: storedReference,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(
+          child: SelectableText(
+            'Réf. $reference',
+            maxLines: 2,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 9,
+              height: 1.1,
+            ),
+          ),
         ),
-      );
+        const SizedBox(width: 4),
+        InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(text: reference));
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Référence copiée : $reference'),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          },
+          child: const Padding(
+            padding: EdgeInsets.all(2),
+            child: Icon(
+              Icons.copy_rounded,
+              size: 13,
+              color: Colors.white70,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
