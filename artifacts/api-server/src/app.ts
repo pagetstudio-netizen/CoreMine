@@ -1,5 +1,8 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import pinoHttp from "pino-http";
 import type { NextFunction, Request, Response } from "express";
 import router from "./routes";
@@ -116,6 +119,51 @@ app.use(
   },
   router,
 );
+
+// Déploiement unifié (ex. Plesk) : si un dossier public/ avec index.html existe
+// à côté du bundle serveur, servir le site Flutter Web et bloquer /admin*.
+const serverDir = path.dirname(fileURLToPath(import.meta.url));
+const candidateWebRoots = [
+  process.env.WEB_ROOT ? path.resolve(process.env.WEB_ROOT) : null,
+  path.resolve(serverDir, "public"),
+].filter((dir): dir is string => Boolean(dir));
+const webRoot = candidateWebRoots.find((dir) =>
+  fs.existsSync(path.join(dir, "index.html")),
+);
+
+if (webRoot) {
+  app.use((req, res, next) => {
+    const clean = req.path.replace(/^\/+/, "").toLowerCase();
+    if (clean === "admin" || clean.startsWith("admin/")) {
+      res.status(404).type("text/plain").send("Not Found");
+      return;
+    }
+    next();
+  });
+  app.use(
+    express.static(webRoot, {
+      index: "index.html",
+      maxAge: "1h",
+      setHeaders(res, filePath) {
+        if (filePath.endsWith(".html")) {
+          res.setHeader("Cache-Control", "no-cache");
+        }
+      },
+    }),
+  );
+  app.get("/{*splat}", (req, res, next) => {
+    if (req.path.startsWith("/api/") || req.path === "/api") {
+      next();
+      return;
+    }
+    if (path.extname(req.path)) {
+      res.status(404).type("text/plain").send("Not Found");
+      return;
+    }
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.join(webRoot, "index.html"));
+  });
+}
 app.use(
   (error: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) {

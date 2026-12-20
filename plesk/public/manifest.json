@@ -1,0 +1,23 @@
+{
+    "name": "Core Mine",
+    "short_name": "Core Mine",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0B0D12",
+    "theme_color": "#F2B90C",
+    "description": "Gérez vos actifs, récompenses et transactions depuis votre espace Core Mine.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}
