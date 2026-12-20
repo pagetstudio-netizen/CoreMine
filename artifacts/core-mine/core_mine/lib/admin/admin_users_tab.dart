@@ -1122,7 +1122,14 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
       widget.onChanged();
       final count = (result is Map ? result['processed_count'] : null) ??
           rawPhones.length;
-      _message('Opération en masse réussie sur $count compte(s).');
+      final reclaimedCount =
+          (result is Map ? result['signup_bonus_reclaimed_count'] : null) ?? 0;
+      final reclaimedTotal =
+          (result is Map ? result['signup_bonus_reclaimed_total'] : null) ?? 0;
+      final reclaimedNote = (reclaimedCount is num && reclaimedCount > 0)
+          ? ' Bonus d’inscription retiré sur $reclaimedCount promoteur(s) (${(reclaimedTotal as num).round()} F).'
+          : '';
+      _message('Opération en masse réussie sur $count compte(s).$reclaimedNote');
     } catch (error) {
       final text = error.toString();
       if (text.contains('users_not_found:')) {

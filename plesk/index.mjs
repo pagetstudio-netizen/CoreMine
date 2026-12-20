@@ -52687,7 +52687,7 @@ var adminRpcHandlers = {
       throw new RpcError("no_bulk_action_selected", 400, "22023");
     }
     const matched = await client.query(
-      `SELECT a.id, a.phone, u.role
+      `SELECT a.id, a.phone, u.role, coalesce(u.solde, 0)::double precision AS solde
          FROM auth_accounts a
          JOIN "user" u ON u.id = a.id
          WHERE a.phone = ANY($1::text[])
@@ -52699,7 +52699,45 @@ var adminRpcHandlers = {
     if (missing.length > 0) {
       throw new RpcError(`users_not_found:${missing.join(",")}`, 404, "P0002");
     }
+    let signupBonusReclaimedCount = 0;
+    let signupBonusReclaimedTotal = 0;
     for (const account of matched.rows) {
+      const effectiveRole = roleChoice !== "keep" && account.role !== "admin" ? roleChoice : account.role;
+      let reclaimedBonus = 0;
+      if (effectiveRole === "promoter") {
+        const bonusCheck = await client.query(
+          `SELECT
+               coalesce(sum(montant) FILTER (WHERE type_bonus = 'signup_bonus'), 0)::double precision AS received,
+               bool_or(type_bonus = 'signup_bonus_reclaimed') AS already_reclaimed
+             FROM bonus_user
+             WHERE id = $1`,
+          [account.id]
+        );
+        const received = Number(bonusCheck.rows[0]?.received ?? 0);
+        const alreadyReclaimed = bonusCheck.rows[0]?.already_reclaimed === true;
+        if (received > 0 && !alreadyReclaimed) {
+          const currentSolde = Math.max(0, Number(account.solde ?? 0));
+          const deduct = Math.min(currentSolde, received);
+          if (deduct > 0) {
+            const afterDeduct = await applyBalanceDelta(
+              client,
+              account.id,
+              -deduct
+            );
+            if (afterDeduct === null) {
+              throw new RpcError("balance_update_failed", 400, "22023");
+            }
+            reclaimedBonus = deduct;
+            signupBonusReclaimedCount += 1;
+            signupBonusReclaimedTotal += deduct;
+          }
+          await client.query(
+            `INSERT INTO bonus_user (id, type_bonus, montant)
+               VALUES ($1, 'signup_bonus_reclaimed', $2)`,
+            [account.id, deduct]
+          );
+        }
+      }
       if (creditAmount > 0) {
         const nextBalance = await applyBalanceDelta(
           client,
@@ -52744,12 +52782,15 @@ var adminRpcHandlers = {
         amount: creditAmount,
         reason,
         role: roleChoice,
-        product_id: productRow?.id ?? null
+        product_id: productRow?.id ?? null,
+        signup_bonus_reclaimed: reclaimedBonus
       });
     }
     return {
       processed_count: matched.rows.length,
-      total_credited: creditAmount * matched.rows.length
+      total_credited: creditAmount * matched.rows.length,
+      signup_bonus_reclaimed_count: signupBonusReclaimedCount,
+      signup_bonus_reclaimed_total: signupBonusReclaimedTotal
     };
   }),
   admin_set_user_banned: async (args, user) => inTransaction(async (client) => {
