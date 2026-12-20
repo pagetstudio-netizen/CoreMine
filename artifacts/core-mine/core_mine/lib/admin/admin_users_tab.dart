@@ -733,6 +733,520 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
     }
   }
 
+  Future<void> _toggleWithdrawalBlocked(Map<String, dynamic> user) async {
+    final blocked = user['withdrawal_blocked'] == true;
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              blocked
+                  ? 'Débloquer les retraits de cet utilisateur'
+                  : 'Bloquer les retraits de cet utilisateur',
+            ),
+            content: Text(
+              blocked
+                  ? 'Cet utilisateur pourra à nouveau demander des retraits.'
+                  : 'L’utilisateur recevra un message indiquant que son retrait a été bloqué et l’invitant à contacter le support client.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(blocked ? 'Débloquer' : 'Bloquer le retrait'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed) return;
+
+    await _runAction(
+      () async => SupaFlow.client.rpc(
+        'admin_set_withdrawal_blocked',
+        params: {'p_user_id': user['id'], 'p_blocked': !blocked},
+      ),
+      blocked ? 'Retraits débloqués.' : 'Retraits bloqués pour ce compte.',
+    );
+  }
+
+  Future<void> _toggleRequireReferral(Map<String, dynamic> user) async {
+    final required = user['require_referral_for_withdrawal'] == true;
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              required
+                  ? 'Désactiver « Inviter un ami »'
+                  : 'Activer « Inviter un ami »',
+            ),
+            content: Text(
+              required
+                  ? 'Cet utilisateur n’aura plus besoin d’un filleul investisseur pour retirer.'
+                  : 'L’utilisateur devra inviter au moins une personne ayant effectué un dépôt validé et acheté un produit avant de pouvoir retirer.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(required ? 'Désactiver' : 'Activer'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed) return;
+
+    await _runAction(
+      () async => SupaFlow.client.rpc(
+        'admin_set_require_referral',
+        params: {'p_user_id': user['id'], 'p_required': !required},
+      ),
+      required
+          ? 'Condition « Inviter un ami » désactivée.'
+          : 'Condition « Inviter un ami » activée.',
+    );
+  }
+
+  Future<void> _showPromoterTeam(Map<String, dynamic> user) async {
+    final promoterId = user['id']?.toString() ?? '';
+    if (promoterId.isEmpty) return;
+    final searchController = TextEditingController();
+    var levelFilter = 'all'; // all, lv1, lv2, investors
+
+    Future<Map<String, dynamic>> loadTeam([String? search]) async {
+      final result = await SupaFlow.client.rpc(
+        'admin_promoter_team',
+        params: {
+          'p_promoter_id': promoterId,
+          'p_search': search == null || search.trim().isEmpty
+              ? null
+              : search.trim(),
+        },
+      );
+      return Map<String, dynamic>.from(result as Map);
+    }
+
+    var teamFuture = loadTeam();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: adminCanvas,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          return SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.88,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Équipe (${user['account_phone'] ?? user['telephone'] ?? 'Compte'})',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(
+                                    color: adminInk,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Niveau 1 et Niveau 2 · Investisseurs & commissions',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: adminMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: TextField(
+                    controller: searchController,
+                    onSubmitted: (value) => setSheetState(() {
+                      teamFuture = loadTeam(value);
+                    }),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: 'Rechercher par numéro, code ou ID…',
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.arrow_forward),
+                        onPressed: () => setSheetState(() {
+                          teamFuture = loadTeam(searchController.text);
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final entry in const [
+                          ('all', 'Tous'),
+                          ('lv1', 'Niveau 1'),
+                          ('lv2', 'Niveau 2'),
+                          ('investors', 'Investisseurs'),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(entry.$2),
+                              selected: levelFilter == entry.$1,
+                              onSelected: (_) =>
+                                  setSheetState(() => levelFilter = entry.$1),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, color: adminBorder),
+                Expanded(
+                  child: FutureBuilder<Map<String, dynamic>>(
+                    future: teamFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const AdminEmptyState(
+                          icon: Icons.error_outline,
+                          title: 'Équipe indisponible',
+                          message: 'Impossible de charger les données de l’équipe.',
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final data = snapshot.data!;
+                      final promoter = Map<String, dynamic>.from(
+                        (data['promoter'] as Map?) ?? const {},
+                      );
+                      final summary = Map<String, dynamic>.from(
+                        (data['summary'] as Map?) ?? const {},
+                      );
+                      final allMembers = ((data['members'] as List?) ?? const [])
+                          .whereType<Map>()
+                          .map((e) => Map<String, dynamic>.from(e))
+                          .toList();
+                      final filtered = allMembers.where((m) {
+                        final lvl = (m['niveau'] as num?)?.toInt() ?? 0;
+                        final invested = m['has_purchased_product'] == true ||
+                            ((m['valeur_produits'] as num?)?.toDouble() ?? 0) >
+                                0;
+                        if (levelFilter == 'lv1') return lvl == 1;
+                        if (levelFilter == 'lv2') return lvl == 2;
+                        if (levelFilter == 'investors') return invested;
+                        return true;
+                      }).toList();
+
+                      return ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              AdminBadge(
+                                label:
+                                    'Niv. 1 : ${summary['team_lv1_count'] ?? 0}',
+                                color: adminTeal,
+                              ),
+                              AdminBadge(
+                                label:
+                                    'Niv. 2 : ${summary['team_lv2_count'] ?? 0}',
+                                color: adminTeal,
+                              ),
+                              AdminBadge(
+                                label:
+                                    'Investisseurs : ${summary['investors_count'] ?? 0}',
+                                color: const Color(0xFF24744D),
+                              ),
+                              AdminBadge(
+                                label:
+                                    'Investi : ${_amount(summary['team_total_investment'])}',
+                                color: const Color(0xFF80611E),
+                              ),
+                              AdminBadge(
+                                label:
+                                    'Dépôts équipe : ${_amount(summary['team_total_deposits'])}',
+                                color: const Color(0xFF80611E),
+                              ),
+                              AdminBadge(
+                                label:
+                                    'Commissions : ${_amount(promoter['total_commissions'])}',
+                                color: const Color(0xFF24744D),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          if (filtered.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Center(
+                                child: Text('Aucun membre pour ce filtre.'),
+                              ),
+                            )
+                          else
+                            for (final member in filtered)
+                              Card(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              member['account_phone']
+                                                      ?.toString() ??
+                                                  member['telephone']
+                                                      ?.toString() ??
+                                                  'Compte',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                color: adminInk,
+                                              ),
+                                            ),
+                                          ),
+                                          AdminBadge(
+                                            label:
+                                                'Niveau ${member['niveau'] ?? '?'}',
+                                            color: adminTeal,
+                                          ),
+                                          if (member['has_purchased_product'] ==
+                                              true) ...[
+                                            const SizedBox(width: 6),
+                                            const AdminBadge(
+                                              label: 'Investisseur',
+                                              color: Color(0xFF24744D),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Code : ${member['code_invitation'] ?? '—'} · Dépôts : ${_amount(member['tt_recharge'])} · Produits : ${_amount(member['valeur_produits'])} (${member['products_count'] ?? 0})',
+                                        style: const TextStyle(
+                                          color: adminMuted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    searchController.dispose();
+  }
+
+  Future<void> _bulkCreditAccounts() async {
+    List<ProduitsRow> products = const [];
+    try {
+      products = await ProduitsTable().queryRows(
+        queryFn: (q) =>
+            q.eq('disponibilite', true).order('montant', ascending: true),
+      );
+    } catch (_) {}
+    if (!mounted) return;
+
+    final phonesController = TextEditingController();
+    final amountController = TextEditingController(text: '0');
+    final reasonController = TextEditingController();
+    var selectedRole = 'keep';
+    int? selectedProductId;
+
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Crédit et attribution en masse'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: phonesController,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        labelText:
+                            'Numéros de compte (un par ligne ou séparés par virgule)',
+                        border: OutlineInputBorder(),
+                        hintText: '90123456\n0197001122',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: amountController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Montant à créditer (FCFA, 0 si aucun)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: reasonController,
+                      maxLength: 300,
+                      decoration: const InputDecoration(
+                        labelText: 'Motif obligatoire',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: selectedRole,
+                      decoration: const InputDecoration(
+                        labelText: 'Rôle à appliquer',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'keep',
+                          child: Text('Conserver le rôle actuel'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'user',
+                          child: Text('Utilisateur'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'promoter',
+                          child: Text('Promoteur'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => selectedRole = value);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<int?>(
+                      value: selectedProductId,
+                      decoration: const InputDecoration(
+                        labelText: 'Produit offert (optionnel, sans commission)',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('Aucun produit'),
+                        ),
+                        ...products.map(
+                          (p) => DropdownMenuItem<int?>(
+                            value: p.id,
+                            child: Text(
+                              '${p.nomProduits ?? 'Produit'} · ${p.montant ?? 0} F',
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => selectedProductId = value),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Annuler'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Exécuter'),
+                ),
+              ],
+            ),
+          ),
+        ) ??
+        false;
+
+    final rawPhones = phonesController.text
+        .split(RegExp(r'[\s,;]+'))
+        .map((e) => e.replaceAll(RegExp(r'[^0-9]'), '').trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final amountValue =
+        double.tryParse(amountController.text.trim().replaceAll(',', '.')) ?? 0;
+    final reason = reasonController.text.trim();
+    phonesController.dispose();
+    amountController.dispose();
+    reasonController.dispose();
+
+    if (!confirmed) return;
+    if (rawPhones.isEmpty || reason.isEmpty) {
+      _message('Saisis au moins un numéro de compte et un motif.');
+      return;
+    }
+
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      final result = await SupaFlow.client.rpc(
+        'admin_bulk_credit_accounts',
+        params: {
+          'p_phones': rawPhones,
+          'p_amount': amountValue,
+          'p_reason': reason,
+          'p_role': selectedRole,
+          'p_product_id': selectedProductId,
+        },
+      );
+      _reloadUsers();
+      widget.onChanged();
+      final count = (result is Map ? result['processed_count'] : null) ??
+          rawPhones.length;
+      _message('Opération en masse réussie sur $count compte(s).');
+    } catch (error) {
+      final text = error.toString();
+      if (text.contains('users_not_found:')) {
+        final missing = text.split('users_not_found:').last.split('"').first;
+        _message('Compte(s) introuvable(s) : $missing');
+      } else {
+        _message('Impossible d’exécuter le crédit en masse.');
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Widget _accountMetric({
     required String title,
     required String value,
@@ -785,6 +1299,12 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
     final isSelf = id == SupaFlow.client.auth.currentUser?.id;
     final role = user['role'] as String? ?? 'user';
     final banned = user['is_banned'] == true;
+    final withdrawalBlocked = user['withdrawal_blocked'] == true;
+    final requireReferral = user['require_referral_for_withdrawal'] == true;
+    final accountPhone = (user['account_phone'] as String?)?.trim();
+    final telephone = (user['telephone'] as String?)?.trim();
+    final invitationCode = (user['code_invitation'] as String?)?.trim();
+    final sponsorCode = (user['code_parrain'] as String?)?.trim();
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -794,12 +1314,14 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
           final columns = constraints.maxWidth < 560 ? 2 : 3;
           final metricWidth =
               (constraints.maxWidth - 32 - (columns - 1) * 8) / columns;
-          final email = (user['email'] as String?)?.trim();
-          final title = email?.isNotEmpty == true
-              ? email!
-              : 'Compte utilisateur';
-          final avatarLetter =
-              title.isNotEmpty ? title.substring(0, 1).toUpperCase() : '?';
+          final displayPhone = accountPhone?.isNotEmpty == true
+              ? accountPhone!
+              : telephone?.isNotEmpty == true
+                  ? telephone!
+                  : 'Compte utilisateur';
+          final avatarLetter = displayPhone.isNotEmpty
+              ? displayPhone.substring(0, 1).toUpperCase()
+              : '?';
 
           return Padding(
             padding: const EdgeInsets.all(16),
@@ -829,7 +1351,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              title,
+                              displayPhone,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context)
@@ -840,6 +1362,17 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                                     fontWeight: FontWeight.w800,
                                   ),
                             ),
+                            if (invitationCode?.isNotEmpty == true ||
+                                sponsorCode?.isNotEmpty == true) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                'Code : ${invitationCode ?? '—'} · Parrain : ${sponsorCode?.isNotEmpty == true ? sponsorCode : 'Aucun'}',
+                                style: const TextStyle(
+                                  color: adminMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 4),
                             AdminUserId(
                               userId: id,
@@ -850,20 +1383,39 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    AdminBadge(
-                      label: banned ? 'Banni' : _roleName(role),
-                      color: banned
-                          ? const Color(0xFFB54745)
-                          : role == 'admin'
-                              ? const Color(0xFF80611E)
-                              : adminTeal,
-                      icon: banned
-                          ? Icons.block
-                          : role == 'admin'
-                              ? Icons.admin_panel_settings_outlined
-                              : role == 'promoter'
-                                  ? Icons.campaign_outlined
-                                  : Icons.person_outline,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        AdminBadge(
+                          label: banned ? 'Banni' : _roleName(role),
+                          color: banned
+                              ? const Color(0xFFB54745)
+                              : role == 'admin' || role == 'promoter'
+                                  ? const Color(0xFF80611E)
+                                  : adminTeal,
+                          icon: banned
+                              ? Icons.block
+                              : role == 'admin'
+                                  ? Icons.admin_panel_settings_outlined
+                                  : role == 'promoter'
+                                      ? Icons.campaign_outlined
+                                      : Icons.person_outline,
+                        ),
+                        if (withdrawalBlocked)
+                          const AdminBadge(
+                            label: 'Retrait bloqué',
+                            color: Color(0xFFB54745),
+                            icon: Icons.money_off,
+                          ),
+                        if (requireReferral)
+                          const AdminBadge(
+                            label: 'Inviter un ami',
+                            color: Color(0xFF9B702D),
+                            icon: Icons.group_add_outlined,
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -936,6 +1488,11 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                       label: const Text('Voir le profil'),
                     ),
                     OutlinedButton.icon(
+                      onPressed: () => _showPromoterTeam(user),
+                      icon: const Icon(Icons.groups_outlined, size: 18),
+                      label: const Text('Équipe'),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: _working ? null : () => _changeRole(user),
                       icon: const Icon(Icons.badge_outlined, size: 18),
                       label: const Text('Rôle'),
@@ -957,6 +1514,33 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                       onPressed: _working ? null : () => _manageProducts(user),
                       icon: const Icon(Icons.inventory_2_outlined, size: 18),
                       label: const Text('Gérer les produits'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _working || isSelf
+                          ? null
+                          : () => _toggleWithdrawalBlocked(user),
+                      icon: Icon(
+                        withdrawalBlocked
+                            ? Icons.check_circle_outline
+                            : Icons.money_off,
+                        size: 18,
+                      ),
+                      label: Text(
+                        withdrawalBlocked
+                            ? 'Débloquer retrait'
+                            : 'Bloquer retrait',
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _working || isSelf
+                          ? null
+                          : () => _toggleRequireReferral(user),
+                      icon: const Icon(Icons.group_add_outlined, size: 18),
+                      label: Text(
+                        requireReferral
+                            ? 'Retirer Inviter un ami'
+                            : 'Inviter un ami',
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed:
@@ -1067,32 +1651,38 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                                     ),
                               ),
                               const SizedBox(height: 3),
-                              Text(
-                                'Comptes, accès, soldes et produits',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(color: adminMuted),
-                              ),
-                            ],
+                                Text(
+                                  'Comptes, accès, soldes et produits',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(color: adminMuted),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                          FilledButton.icon(
+                            onPressed: _working ? null : _bulkCreditAccounts,
+                            icon: const Icon(Icons.playlist_add, size: 18),
+                            label: const Text('Crédit en masse'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: _onSearchChanged,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search),
-                        hintText: 'E-mail ou identifiant',
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1120),
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: _onSearchChanged,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText:
+                              'Téléphone, code invitation, code parrain ou ID',
                         suffixIcon: _searchController.text.isEmpty
                             ? null
                             : IconButton(

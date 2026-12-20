@@ -130,7 +130,12 @@ router.post("/auth/v1/signup", authIpRateLimit, async (req, res, next) => {
     });
   } catch (error) {
     if ((error as { code?: string }).code === "23505") {
-      authError(res, 422, "User already registered", "user_already_exists");
+      authError(
+        res,
+        422,
+        "Ce numéro de téléphone est déjà associé à un compte.",
+        "user_already_exists",
+      );
       return;
     }
     next(error);

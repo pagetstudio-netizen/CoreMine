@@ -2,6 +2,7 @@ import type { AuthenticatedUser } from "../middlewares/auth";
 import { pool } from "@workspace/db";
 import {
   applyBalanceDelta,
+  generateSiteReference,
   inTransaction,
   numberArg,
   type QueryRunner,
@@ -14,6 +15,7 @@ import { submitUserPPayDeposit } from "./rpc-ppay";
 import {
   ppayCountry,
   ppayCredentials,
+  ppayCustomerPhone,
   ppayProviderState,
   ppayRequest,
 } from "./ppay";
@@ -22,6 +24,7 @@ type Args = Record<string, unknown>;
 type RpcHandler = (
   args: Args,
   user: AuthenticatedUser | undefined,
+  ipAddress?: string | null,
 ) => Promise<unknown>;
 
 function amount(value: number | null, message = "invalid_amount"): number {
@@ -148,12 +151,29 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
     if (!country || country.length > 16) {
       throw new RpcError("select_an_available_country", 400, "22023");
     }
-    const availableCountry = await client.query(
-      "SELECT 1 FROM pays WHERE indicatif = $1 AND disponibilite IS TRUE LIMIT 1",
+    const availableCountry = await client.query<{ code_iso: string | null }>(
+      "SELECT code_iso FROM pays WHERE indicatif = $1 AND disponibilite IS TRUE LIMIT 1",
       [country],
     );
     if (!availableCountry.rowCount) {
       throw new RpcError("country_not_available", 400, "22023");
+    }
+    const account = await client.query<{ phone: string }>(
+      "SELECT phone FROM auth_accounts WHERE id = $1",
+      [actor.id],
+    );
+    if (!account.rows[0]) throw new RpcError("auth_user_not_found", 404, "P0002");
+    const countryIso = availableCountry.rows[0]?.code_iso?.trim().toUpperCase();
+    if (countryIso && ["TG", "BJ", "CI", "CM"].includes(countryIso)) {
+      try {
+        ppayCustomerPhone(countryIso, account.rows[0].phone);
+      } catch {
+        throw new RpcError(
+          `invalid_phone_format_${countryIso.toLowerCase()}`,
+          400,
+          "22023",
+        );
+      }
     }
     let sponsorId: string | null = null;
     if (referralCode) {
@@ -185,11 +205,6 @@ async function initializeProfile(args: Args, user: AuthenticatedUser | undefined
     const invitationCode = `1${Math.floor(Math.random() * 10_000_000_000)
       .toString()
       .padStart(10, "0")}`;
-    const account = await client.query<{ phone: string }>(
-      "SELECT phone FROM auth_accounts WHERE id = $1",
-      [actor.id],
-    );
-    if (!account.rows[0]) throw new RpcError("auth_user_not_found", 404, "P0002");
 
     await client.query(
       `INSERT INTO "user" (
@@ -309,11 +324,12 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
     if (rechargeAmount < settings.min_deposit_amount) {
       throw new RpcError("minimum_recharge_not_met", 400, "22023");
     }
+    const siteReference = generateSiteReference("DEP");
     const inserted = await client.query<{ num: number }>(
       `INSERT INTO recharge
          (id, type, montant, numero_compte, reseau, traitement, termine,
-          rejete, request_id, request_version, ppay_country_iso)
-       VALUES ($1, 'Recharge', $2, $3, $4, true, false, false, $5, 3, $6)
+          rejete, request_id, request_version, site_reference, ppay_country_iso)
+       VALUES ($1, 'Recharge', $2, $3, $4, true, false, false, $5, 3, $6, $7)
        RETURNING num`,
       [
         actor.id,
@@ -321,6 +337,7 @@ async function requestRecharge(args: Args, user: AuthenticatedUser | undefined) 
         paymentAccount,
         network,
         requestId,
+        siteReference,
         network === "PPay" ? selectedCountryIso : null,
       ],
     );
@@ -492,11 +509,45 @@ async function requestWithdrawal(args: Args, user: AuthenticatedUser | undefined
     if (withdrawalAmount < settings.min_withdrawal_amount) {
       throw new RpcError("withdrawal_minimum_not_met", 400, "22023");
     }
-    const profile = await client.query<{ solde: number }>(
-      'SELECT solde FROM "user" WHERE id = $1 FOR UPDATE',
+    const profile = await client.query<{
+      solde: number;
+      withdrawal_blocked: boolean;
+      require_referral_for_withdrawal: boolean;
+    }>(
+      `SELECT solde, withdrawal_blocked, require_referral_for_withdrawal
+       FROM "user" WHERE id = $1 FOR UPDATE`,
       [actor.id],
     );
     if (!profile.rows[0]) throw new RpcError("profile_not_found", 404, "P0002");
+    if (profile.rows[0].withdrawal_blocked) {
+      throw new RpcError("user_withdrawal_blocked", 403, "P0001");
+    }
+    const ownedProduct = await client.query(
+      "SELECT 1 FROM produit_user WHERE id = $1 LIMIT 1",
+      [actor.id],
+    );
+    if (!ownedProduct.rowCount) {
+      throw new RpcError("product_required_for_withdrawal", 400, "P0001");
+    }
+    if (profile.rows[0].require_referral_for_withdrawal) {
+      const qualifiedReferral = await client.query(
+        `SELECT 1
+         FROM parrainage p
+         JOIN "user" invitee ON invitee.id = p.filleul_id
+         WHERE p.parrain_id = $1
+           AND p.niveau = 1
+           AND invitee.has_purchased_product IS TRUE
+           AND EXISTS (
+             SELECT 1 FROM recharge r
+             WHERE r.id = invitee.id AND r.termine IS TRUE
+           )
+         LIMIT 1`,
+        [actor.id],
+      );
+      if (!qualifiedReferral.rowCount) {
+        throw new RpcError("referral_buyer_required_for_withdrawal", 400, "P0001");
+      }
+    }
     const balance = Number(profile.rows[0].solde ?? 0);
     if (balance < withdrawalAmount) {
       throw new RpcError("solde_insuffisant", 400, "P0001");
@@ -544,19 +595,24 @@ async function requestWithdrawal(args: Args, user: AuthenticatedUser | undefined
     );
     const net = withdrawalAmount - fee;
     await applyBalanceDelta(client, actor.id, -withdrawalAmount);
+    const siteReference = generateSiteReference("RET");
     const inserted = await client.query<{ num: number }>(
       `INSERT INTO retrait
          (id, montant, methode, adresse, type, traitement, termine, rejete,
-          request_id, request_version, frais, montant_net, solde_reserve)
-       VALUES ($1, $2, $3, $4, 'Retrait', true, false, false, $5, 2, $6, $7, true)
+          request_id, request_version, site_reference, frais, montant_net, solde_reserve)
+       VALUES ($1, $2, $3, $4, 'Retrait', true, false, false, $5, 2, $6, $7, $8, true)
        RETURNING num`,
-      [actor.id, withdrawalAmount, method, address, requestId, fee, net],
+      [actor.id, withdrawalAmount, method, address, requestId, siteReference, fee, net],
     );
     return inserted.rows[0].num;
   });
 }
 
-async function linkBankcard(args: Args, user: AuthenticatedUser | undefined) {
+async function linkBankcard(
+  args: Args,
+  user: AuthenticatedUser | undefined,
+  ipAddress?: string | null,
+) {
   const actor = requireUser(user);
   const number = stringArg(args, "p_numero")?.trim();
   const name = stringArg(args, "p_nom_client")?.trim();
@@ -577,6 +633,14 @@ async function linkBankcard(args: Args, user: AuthenticatedUser | undefined) {
     if (!(await countrySupportsOperator(client, actor.id, method))) {
       throw new RpcError("unsupported_withdrawal_method", 400, "22023");
     }
+    const previous = await client.query<{
+      numero: string;
+      nom_client: string;
+      methode: string;
+    }>("SELECT numero, nom_client, methode FROM bankcard WHERE id = $1 FOR UPDATE", [
+      actor.id,
+    ]);
+    const prev = previous.rows[0] ?? null;
     const result = await client.query(
       `INSERT INTO bankcard (id, numero, nom_client, methode)
        VALUES ($1, $2, $3, $4)
@@ -585,6 +649,23 @@ async function linkBankcard(args: Args, user: AuthenticatedUser | undefined) {
              methode = EXCLUDED.methode
        RETURNING id, numero, nom_client, methode, created_at`,
       [actor.id, number, name, method],
+    );
+    await client.query(
+      `INSERT INTO bankcard_audit_log
+         (user_id, actor_id, ip_address, old_numero, new_numero,
+          old_nom_client, new_nom_client, old_methode, new_methode)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        actor.id,
+        actor.id,
+        ipAddress ?? null,
+        prev?.numero ?? null,
+        number,
+        prev?.nom_client ?? null,
+        name,
+        prev?.methode ?? null,
+        method,
+      ],
     );
     return result.rows[0];
   });

@@ -1,6 +1,19 @@
+import { randomBytes } from "node:crypto";
 import { pool } from "@workspace/db";
 import type { AuthenticatedUser } from "../middlewares/auth";
 import { verifyPassword } from "./security";
+
+const siteRefAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function generateSiteReference(prefix: "DEP" | "RET"): string {
+  const bytes = randomBytes(10);
+  let code = "";
+  for (let i = 0; i < 10; i++) {
+    code += siteRefAlphabet[bytes[i] % siteRefAlphabet.length];
+  }
+  const tag = prefix === "DEP" ? "D" : "R";
+  return `CM-${tag}${code.slice(0, 4)}-${code.slice(4, 9)}`;
+}
 
 export interface QueryRunner {
   query<Row = Record<string, unknown>>(

@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { optionalAuth } from "../middlewares/auth";
-import { accountRateLimit } from "../middlewares/traffic-security";
+import { accountRateLimit, clientIp } from "../middlewares/traffic-security";
 import { RpcError } from "../lib/rpc-utils";
 import { walletRpcHandlers } from "../lib/rpc-wallet";
 import { adminRpcHandlers } from "../lib/rpc-admin";
@@ -8,7 +8,13 @@ import { communityRpcHandlers } from "../lib/rpc-community";
 import { catalogRpcHandlers } from "../lib/rpc-catalog";
 import { ppayAdminRpcHandlers } from "../lib/rpc-ppay";
 
-const rpcHandlers = {
+type RpcHandlerFn = (
+  args: Record<string, unknown>,
+  user: Parameters<typeof walletRpcHandlers.initialize_profile>[1],
+  ipAddress?: string | null,
+) => Promise<unknown>;
+
+const rpcHandlers: Record<string, RpcHandlerFn> = {
   ...walletRpcHandlers,
   ...adminRpcHandlers,
   ...communityRpcHandlers,
@@ -48,6 +54,7 @@ router.post("/rest/v1/rpc/:name", async (req, res, next) => {
     const result = await handler(
       req.body && typeof req.body === "object" ? req.body : {},
       req.authUser,
+      clientIp(req),
     );
     res.json(result);
   } catch (error) {

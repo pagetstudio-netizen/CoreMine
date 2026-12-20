@@ -51,8 +51,13 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
     super.dispose();
   }
 
-  Widget _referenceLabel(String prefix, int number) => SelectableText(
-        'Réf. ${siteTransactionReference(prefix, number)}',
+  Widget _referenceLabel(
+    String prefix,
+    int number, {
+    String? storedReference,
+  }) =>
+      SelectableText(
+        'Réf. ${siteTransactionReference(prefix, number, storedReference: storedReference)}',
         maxLines: 2,
         style: const TextStyle(
           color: Colors.white70,
@@ -592,10 +597,7 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                             fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                                           ),
                                                                                     ),
-                                                                                    _referenceLabel(
-                                                                                      'DEP',
-                                                                                      listViewRechargeRow.num,
-                                                                                    ),
+                                                                                    _referenceLabel('DEP', listViewRechargeRow.num, storedReference: listViewRechargeRow.getField<String>('site_reference')),
                                                                                   ].divide(SizedBox(height: 4.0)),
                                                                                 ),
                                                                               ),
@@ -881,10 +883,7 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                     fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                                   ),
                                                                             ),
-                                                                            _referenceLabel(
-                                                                              'RET',
-                                                                              listViewRetraitRow.num,
-                                                                            ),
+                                                                            _referenceLabel('RET', listViewRetraitRow.num, storedReference: listViewRetraitRow.getField<String>('site_reference')),
                                                                           ].divide(SizedBox(height: 4.0)),
                                                                         ),
                                                                       ),
@@ -1396,10 +1395,7 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                 fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                               ),
                                                                         ),
-                                                                        _referenceLabel(
-                                                                          'DEP',
-                                                                          listViewRechargeRow.num,
-                                                                        ),
+                                                                        _referenceLabel('DEP', listViewRechargeRow.num, storedReference: listViewRechargeRow.getField<String>('site_reference')),
                                                                       ].divide(SizedBox(
                                                                               height: 4.0)),
                                                                     ),
@@ -1925,10 +1921,7 @@ class _HistoriqueWidgetState extends State<HistoriqueWidget>
                                                                                 fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
                                                                               ),
                                                                         ),
-                                                                        _referenceLabel(
-                                                                          'RET',
-                                                                          listViewRetraitRow.num,
-                                                                        ),
+                                                                        _referenceLabel('RET', listViewRetraitRow.num, storedReference: listViewRetraitRow.getField<String>('site_reference')),
                                                                       ].divide(SizedBox(
                                                                               height: 4.0)),
                                                                     ),

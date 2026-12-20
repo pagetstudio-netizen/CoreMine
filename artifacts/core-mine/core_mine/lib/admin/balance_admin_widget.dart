@@ -209,6 +209,92 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
     }
   }
 
+  Future<void> _changeOwnPassword() async {
+    final currentController = TextEditingController();
+    final nextController = TextEditingController();
+    final confirmController = TextEditingController();
+    try {
+      final values = await showDialog<List<String>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Modifier mon mot de passe'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: currentController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Mot de passe actuel',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nextController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Nouveau mot de passe (min. 8 caractères)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: confirmController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Confirmer le nouveau mot de passe',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, [
+                currentController.text,
+                nextController.text,
+                confirmController.text,
+              ]),
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      );
+      if (values == null) return;
+      if (values[0].isEmpty || values[1].length < 8 || values[1] != values[2]) {
+        _showMessage(
+          'Vérifiez le mot de passe actuel et saisissez au moins 8 caractères identiques.',
+        );
+        return;
+      }
+      setState(() => _working = true);
+      await SupaFlow.client.rpc(
+        'admin_change_own_password',
+        params: {
+          'p_current_password': values[0],
+          'p_new_password': values[1],
+        },
+      );
+      _showMessage('Mot de passe administrateur modifié.');
+    } catch (error) {
+      _showMessage(
+        error.toString().contains('invalid_current_password')
+            ? 'Mot de passe actuel incorrect.'
+            : 'Impossible de modifier le mot de passe. Réessayez.',
+      );
+    } finally {
+      currentController.dispose();
+      nextController.dispose();
+      confirmController.dispose();
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   bool _validCode(String code) => RegExp(r'^\d{6}$').hasMatch(code);
 
   void _startAdminSession() {
@@ -414,6 +500,11 @@ class _BalanceAdminWidgetState extends State<BalanceAdminWidget> {
                     ],
                   ),
                   actions: [
+                    IconButton(
+                      tooltip: 'Modifier mon mot de passe',
+                      onPressed: _working ? null : _changeOwnPassword,
+                      icon: const Icon(Icons.lock_reset_outlined),
+                    ),
                     IconButton(
                       tooltip: 'Modifier mon code administrateur',
                       onPressed: _working ? null : _changeAccessCode,

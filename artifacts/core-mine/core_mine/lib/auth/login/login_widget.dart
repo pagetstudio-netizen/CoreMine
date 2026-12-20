@@ -2,6 +2,7 @@ import '/auth/supabase_auth/auth_util.dart';
 import '/auth/auth_language_selector.dart';
 import '/backend/supabase/supabase.dart';
 import '/custom_code/country_payment_directory.dart';
+import '/custom_code/phone_format_validator.dart';
 import '/flutter_flow/ff_builtin_enums.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -864,22 +865,37 @@ class _LoginWidgetState extends State<LoginWidget> {
                                           Expanded(
                                             child: FFButtonWidget(
                                               onPressed: () async {
+                                                final isFrench =
+                                                    FFLocalizations.of(context)
+                                                            .languageCode ==
+                                                        'fr';
                                                 if (CountryPaymentDirectory
                                                         .callingCodeDigits(
                                                       FFAppState().pays,
                                                     )
                                                     .isEmpty) {
-                                                  final isFrench =
-                                                      FFLocalizations.of(
-                                                                  context)
-                                                              .languageCode ==
-                                                          'fr';
                                                   ScaffoldMessenger.of(context)
                                                       .showSnackBar(
                                                     SnackBar(
                                                       content: Text(isFrench
                                                           ? 'Sélectionnez un pays disponible.'
                                                           : 'Select an available country.'),
+                                                    ),
+                                                  );
+                                                  return;
+                                                }
+                                                final phoneError =
+                                                    validateLocalPhoneForCountry(
+                                                  FFAppState().pays,
+                                                  _model.phoneTextController
+                                                      .text,
+                                                  isFrench: isFrench,
+                                                );
+                                                if (phoneError != null) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(phoneError),
                                                     ),
                                                   );
                                                   return;

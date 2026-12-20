@@ -2,6 +2,7 @@ import '/auth/supabase_auth/auth_util.dart';
 import '/auth/auth_language_selector.dart';
 import '/backend/supabase/supabase.dart';
 import '/custom_code/country_payment_directory.dart';
+import '/custom_code/phone_format_validator.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
@@ -1352,14 +1353,17 @@ class _RegisterWidgetState extends State<RegisterWidget> {
                                               return;
                                             }
 
-                                            if (phoneDigits.length < 6 ||
-                                                phoneDigits.length > 15) {
+                                            final phoneError =
+                                                validateLocalPhoneForCountry(
+                                              FFAppState().pays,
+                                              phoneDigits,
+                                              isFrench: isFrench,
+                                            );
+                                            if (phoneError != null) {
                                               ScaffoldMessenger.of(context)
                                                   .showSnackBar(
                                                 SnackBar(
-                                                  content: Text(isFrench
-                                                      ? 'Entrez un numéro de téléphone valide.'
-                                                      : 'Enter a valid phone number.'),
+                                                  content: Text(phoneError),
                                                 ),
                                               );
                                               return;

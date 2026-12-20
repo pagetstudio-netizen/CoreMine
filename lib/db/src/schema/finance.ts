@@ -26,6 +26,35 @@ export const bankcard = pgTable("bankcard", {
     .notNull(),
 });
 
+export const bankcardAuditLog = pgTable(
+  "bankcard_audit_log",
+  {
+    id: serial("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authAccounts.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => authAccounts.id, {
+      onDelete: "set null",
+    }),
+    ipAddress: text("ip_address"),
+    oldNumero: text("old_numero"),
+    newNumero: text("new_numero").notNull(),
+    oldNomClient: text("old_nom_client"),
+    newNomClient: text("new_nom_client").notNull(),
+    oldMethode: text("old_methode"),
+    newMethode: text("new_methode").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    userIdx: index("bankcard_audit_log_user_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+  }),
+);
+
 export const recharge = pgTable(
   "recharge",
   {
@@ -43,6 +72,7 @@ export const recharge = pgTable(
     rejete: boolean("rejete").default(false),
     requestId: uuid("request_id"),
     requestVersion: smallint("request_version").default(1).notNull(),
+    siteReference: text("site_reference"),
     ppayCountryIso: text("ppay_country_iso"),
     ppayMerchantOrderNo: text("ppay_merchant_order_no"),
     ppayProviderOrderId: text("ppay_provider_order_id"),
@@ -90,6 +120,7 @@ export const retrait = pgTable(
     frais: integer("frais"),
     montantNet: integer("montant_net"),
     soldeReserve: boolean("solde_reserve").default(false).notNull(),
+    siteReference: text("site_reference"),
     ppayCountryIso: text("ppay_country_iso"),
     ppayMerchantOrderNo: text("ppay_merchant_order_no"),
     ppayProviderOrderId: text("ppay_provider_order_id"),
@@ -165,6 +196,7 @@ export const platformSettings = pgTable("platform_settings", {
   withdrawalProcessingHours: smallint("withdrawal_processing_hours")
     .default(DEFAULT_PLATFORM_SETTINGS.withdrawal_processing_hours)
     .notNull(),
+  statsResetAt: timestamp("stats_reset_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

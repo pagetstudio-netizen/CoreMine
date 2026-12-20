@@ -41,16 +41,16 @@ async function providerConfirmsCompletion(
 
   const confirmedOrderNo = data.mchOrderNo;
   if (
-    confirmedOrderNo !== undefined &&
-    confirmedOrderNo !== null &&
+    confirmedOrderNo === undefined ||
+    confirmedOrderNo === null ||
     String(confirmedOrderNo) !== merchantOrderNo
   ) {
     return false;
   }
   const confirmedAmount = data.amount;
   if (
-    confirmedAmount !== undefined &&
-    confirmedAmount !== null &&
+    confirmedAmount === undefined ||
+    confirmedAmount === null ||
     Number(confirmedAmount) !== amount
   ) {
     return false;
@@ -119,8 +119,9 @@ async function handleCallback(
         id: string;
         montant: number;
         termine: boolean | null;
+        admin_reviewed_by: string | null;
       }>(
-        `SELECT id, montant, termine
+        `SELECT id, montant, termine, admin_reviewed_by
          FROM recharge
          WHERE ppay_merchant_order_no = $1
            AND upper(ppay_country_iso) = $2
@@ -129,7 +130,7 @@ async function handleCallback(
         [merchantOrderNo, credential.country.iso, amount],
       );
       const row = transaction.rows[0];
-      if (!row) return false;
+      if (!row || row.admin_reviewed_by !== null) return false;
 
       await client.query(
         `UPDATE recharge SET

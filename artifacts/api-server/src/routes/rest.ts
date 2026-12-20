@@ -25,7 +25,7 @@ const tableDefinitions: Record<string, TableDefinition> = {
   bonus_jour: {
     sqlName: '"bonus_jour"',
     columns: ["id", "created_at", "jours"],
-    access: "public",
+    access: "authenticated",
   },
   bonus_user: {
     sqlName: '"bonus_user"',
@@ -66,7 +66,7 @@ const tableDefinitions: Record<string, TableDefinition> = {
       "id", "created_at", "nom", "indicatif", "code_iso", "devise",
       "symbole_devise", "disponibilite",
     ],
-    access: "public",
+    access: "authenticated",
   },
   "Produits": {
     sqlName: '"Produits"',
@@ -74,7 +74,7 @@ const tableDefinitions: Record<string, TableDefinition> = {
       "id", "created_at", "nom_produits", "image", "montant", "revenus",
       "periode", "temps", "taux", "disponibilite",
     ],
-    access: "public",
+    access: "authenticated",
   },
   produit_user: {
     sqlName: '"produit_user"',
@@ -91,7 +91,7 @@ const tableDefinitions: Record<string, TableDefinition> = {
     columns: [
       "num", "created_at", "id", "type", "montant", "numero_compte", "reseau",
       "traitement", "termine", "rejete", "request_id", "request_version",
-      "admin_reviewed_by", "admin_reviewed_at",
+      "site_reference", "admin_reviewed_by", "admin_reviewed_at",
     ],
     access: "owner",
     ownerColumn: "id",
@@ -101,8 +101,8 @@ const tableDefinitions: Record<string, TableDefinition> = {
     columns: [
       "num", "created_at", "id", "montant", "methode", "adresse", "type",
       "traitement", "termine", "rejete", "request_id", "request_version",
-      "frais", "montant_net", "solde_reserve", "admin_reviewed_by",
-      "admin_reviewed_at",
+      "site_reference", "frais", "montant_net", "solde_reserve",
+      "admin_reviewed_by", "admin_reviewed_at",
     ],
     access: "owner",
     ownerColumn: "id",
@@ -331,7 +331,13 @@ router.get("/rest/v1/:table", async (req, res, next) => {
           : "*/0",
       );
     }
-    res.json(result.rows);
+    const rows =
+      req.params.table === "user" && req.authUser?.role !== "admin"
+        ? result.rows.map((row) =>
+            row.role === "promoter" ? { ...row, role: "user" } : row,
+          )
+        : result.rows;
+    res.json(rows);
   } catch (error) {
     sendPostgrestError(res, error);
   }

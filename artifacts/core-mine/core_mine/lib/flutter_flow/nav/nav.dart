@@ -214,7 +214,10 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
         FFRoute(
           name: RetraitWidget.routeName,
           path: RetraitWidget.routePath,
-          builder: (context, params) => RetraitWidget(),
+          builder: (context, params) => RetraitWidget(
+            manageCardOnly:
+                params.getParam('manageCard', ParamType.bool) ?? false,
+          ),
         ),
         FFRoute(
           name: ServiceWidget.routeName,

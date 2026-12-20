@@ -22,7 +22,9 @@ import 'withdrawal_account_card.dart';
 export 'retrait_model.dart';
 
 class RetraitWidget extends StatefulWidget {
-  const RetraitWidget({super.key});
+  const RetraitWidget({super.key, this.manageCardOnly = false});
+
+  final bool manageCardOnly;
 
   static String routeName = 'Retrait';
   static String routePath = '/retrait';
@@ -93,10 +95,9 @@ class _RetraitWidgetState extends State<RetraitWidget> {
         : days.join(', ');
     final start = settings['withdrawal_start_time']?.toString() ?? '';
     final end = settings['withdrawal_end_time']?.toString() ?? '';
-    final timezone = settings['withdrawal_timezone']?.toString() ?? '';
     return french
-        ? 'Retraits disponibles $daysText, de $start à $end ($timezone).'
-        : 'Withdrawals available $daysText, from $start to $end ($timezone).';
+        ? 'Retraits disponibles $daysText, de $start à $end (Afrique).'
+        : 'Withdrawals available $daysText, from $start to $end (Africa).';
   }
 
   String _withdrawalLimitsText() {
@@ -113,15 +114,9 @@ class _RetraitWidgetState extends State<RetraitWidget> {
   }
 
   String _withdrawalProcessingText() {
-    final settings = _financialSettings;
-    if (settings == null) return '';
-    final hours = PlatformFinancialSettings.integer(
-      settings,
-      'withdrawal_processing_hours',
-    );
     return FFLocalizations.of(context).languageCode == 'fr'
-        ? 'Délai de traitement annoncé : $hours heures.'
-        : 'Estimated processing time: $hours hours.';
+        ? 'Les retraits sont traités de 10 minutes à 1 heure. En cas de problème, veuillez contacter le support client.'
+        : 'Withdrawals are processed within 10 minutes to 1 hour. In case of an issue, please contact customer support.';
   }
 
   int _estimatedWithdrawalFee() {
@@ -147,7 +142,6 @@ class _RetraitWidgetState extends State<RetraitWidget> {
 
     _model.textController2 ??= TextEditingController();
     _model.textFieldFocusNode2 ??= FocusNode();
-    _model.textController2?.text = '1000';
 
     _loadWithdrawalDetails();
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
@@ -167,9 +161,6 @@ class _RetraitWidgetState extends State<RetraitWidget> {
         financialSettings,
         'min_withdrawal_amount',
       );
-      if (!_withdrawalAmountEdited && minimumWithdrawalAmount > 0) {
-        _model.textController2?.text = minimumWithdrawalAmount.toString();
-      }
       if (data != null) {
         _bankCard = BankcardRow(Map<String, dynamic>.from(data));
         _model.textController1?.text = _bankCard!.numero;
@@ -403,11 +394,59 @@ class _RetraitWidgetState extends State<RetraitWidget> {
         ),
       );
     }
-    return WithdrawalAccountCard(
-      holderName: card.nomClient,
-      accountNumber: card.numero,
-      method: card.methode,
-      onEdit: _linkBankcard,
+    if (widget.manageCardOnly) {
+      return WithdrawalAccountCard(
+        holderName: card.nomClient,
+        accountNumber: card.numero,
+        method: card.methode,
+        onEdit: _linkBankcard,
+      );
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 6, bottom: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xC414181B),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0x66D8B66A)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.check_circle_outline,
+            color: Color(0xFFD8B66A),
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Compte sélectionné',
+                  style: TextStyle(
+                    color: Color(0xFFD8B66A),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${card.methode} · ${card.numero} (${card.nomClient})',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -619,21 +658,118 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                 mainAxisSize: MainAxisSize.max,
                                 children: [
                                   _bankcardSection(),
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        'Choisis un montant de retrait',
-                                        style: TextStyle(
-                                          color: FlutterFlowTheme.of(context)
-                                              .alternate,
-                                          fontWeight: FontWeight.w600,
+                                  if (!widget.manageCardOnly) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 10),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Montant du retrait',
+                                          style: TextStyle(
+                                            color: FlutterFlowTheme.of(context)
+                                                .alternate,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  _amountPresets(),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xC414181B),
+                                          borderRadius:
+                                              BorderRadius.circular(8.0),
+                                          border: Border.all(
+                                            color: const Color(0x8557636C),
+                                          ),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: TextFormField(
+                                                controller:
+                                                    _model.textController2,
+                                                focusNode:
+                                                    _model.textFieldFocusNode2,
+                                                keyboardType:
+                                                    TextInputType.number,
+                                                inputFormatters: [
+                                                  FilteringTextInputFormatter
+                                                      .digitsOnly,
+                                                ],
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                                decoration:
+                                                    const InputDecoration(
+                                                  border: InputBorder.none,
+                                                  hintText:
+                                                      'Saisissez le montant à retirer',
+                                                  hintStyle: TextStyle(
+                                                    color: Color(0xA1FFFFFF),
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                                onChanged: (_) =>
+                                                    safeSetState(() {
+                                                  _withdrawalAmountEdited =
+                                                      true;
+                                                  _model.requestId = null;
+                                                  _model.requestFingerprint =
+                                                      null;
+                                                }),
+                                              ),
+                                            ),
+                                            TextButton(
+                                              onPressed: () {
+                                                final balance =
+                                                    (columnUserRow?.solde ?? 0)
+                                                        .floor();
+                                                if (balance > 0) {
+                                                  safeSetState(() {
+                                                    _model.textController2
+                                                            ?.text =
+                                                        balance.toString();
+                                                    _withdrawalAmountEdited =
+                                                        true;
+                                                  });
+                                                }
+                                              },
+                                              child: Text(
+                                                'Tout',
+                                                style: TextStyle(
+                                                  color: FlutterFlowTheme.of(
+                                                          context)
+                                                      .warning,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Choisis un montant de retrait',
+                                          style: TextStyle(
+                                            color: FlutterFlowTheme.of(context)
+                                                .alternate,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    _amountPresets(),
+                                  ],
                                   if (false &&
                                       _bankCard == null &&
                                       !_bankCardLoading)
@@ -2397,6 +2533,18 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                           errorText.contains(
                                                         'withdrawal_daily_limit_reached',
                                                       );
+                                                      final userBlocked =
+                                                          errorText.contains(
+                                                        'user_withdrawal_blocked',
+                                                      );
+                                                      final productRequired =
+                                                          errorText.contains(
+                                                        'product_required_for_withdrawal',
+                                                      );
+                                                      final referralRequired =
+                                                          errorText.contains(
+                                                        'referral_buyer_required_for_withdrawal',
+                                                      );
                                                       final french =
                                                           FFLocalizations.of(
                                                                       context)
@@ -2407,21 +2555,33 @@ class _RetraitWidgetState extends State<RetraitWidget> {
                                                           .showSnackBar(
                                                         SnackBar(
                                                           content: Text(
-                                                            insufficientBalance
+                                                            userBlocked
                                                                 ? french
-                                                                    ? 'Solde insuffisant.'
-                                                                    : 'Insufficient balance.'
-                                                                : minimumNotMet
+                                                                    ? 'Votre retrait a été bloqué. Pour plus de précision ou plus d’informations, veuillez contacter le support client.'
+                                                                    : 'Your withdrawal has been blocked. For more details, please contact customer support.'
+                                                                : productRequired
                                                                     ? french
-                                                                        ? 'Le retrait minimum est de ${_minimumWithdrawalAmount ?? 0} FCFA.'
-                                                                        : 'The minimum withdrawal is ${_minimumWithdrawalAmount ?? 0} FCFA.'
-                                                                    : dailyLimitReached
-                                                                        ? _withdrawalLimitsText()
-                                                                        : outsideSchedule
-                                                                            ? _withdrawalScheduleText()
-                                                                : missingAccount
-                                                                    ? 'Enregistre d’abord un compte de retrait.'
-                                                                    : 'Impossible d’enregistrer la demande. Vérifie les informations et réessaie.',
+                                                                        ? 'Vous devez disposer d’un produit pour pouvoir effectuer le retrait.'
+                                                                        : 'You must own a product to make a withdrawal.'
+                                                                    : referralRequired
+                                                                        ? french
+                                                                            ? 'Vous devez inviter une personne ayant effectué un dépôt et acheté un produit pour débloquer votre retrait.'
+                                                                            : 'You must invite someone who deposits and buys a product to unlock your withdrawal.'
+                                                                        : insufficientBalance
+                                                                            ? french
+                                                                                ? 'Solde insuffisant.'
+                                                                                : 'Insufficient balance.'
+                                                                            : minimumNotMet
+                                                                                ? french
+                                                                                    ? 'Le retrait minimum est de ${_minimumWithdrawalAmount ?? 0} FCFA.'
+                                                                                    : 'The minimum withdrawal is ${_minimumWithdrawalAmount ?? 0} FCFA.'
+                                                                                : dailyLimitReached
+                                                                                    ? _withdrawalLimitsText()
+                                                                                    : outsideSchedule
+                                                                                        ? _withdrawalScheduleText()
+                                                                                        : missingAccount
+                                                                                            ? 'Enregistre d’abord un compte de retrait.'
+                                                                                            : 'Impossible d’enregistrer la demande. Vérifie les informations et réessaie.',
                                                             textAlign: TextAlign
                                                                 .center,
                                                           ),

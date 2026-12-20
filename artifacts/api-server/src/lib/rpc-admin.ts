@@ -145,43 +145,179 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       );
       return true;
     }),
-  admin_dashboard_stats: async (_args, user) =>
+  admin_dashboard_stats: async (args, user) =>
     inTransaction(async (client) => {
       await requireAdmin(client, user, true);
-      const result = await client.query(
-        `SELECT
-          count(*) AS users_total,
-          count(*) FILTER (WHERE role = 'user') AS users_regular,
-          count(*) FILTER (WHERE role = 'promoter') AS users_promoter,
-          count(*) FILTER (WHERE role = 'admin') AS users_admin,
-          count(*) FILTER (WHERE is_banned IS TRUE) AS users_banned,
-          coalesce(sum(solde),0) AS wallet_total,
-          coalesce(sum(solde_bonus),0) AS wallet_bonus_total,
-          coalesce(sum(CASE WHEN revenu_auj_jour = (now() AT TIME ZONE 'Africa/Lagos')::date
-            THEN revenu_auj ELSE 0 END),0) AS revenue_today,
-          coalesce(sum(tt_revenu),0) AS revenue_all_time,
-          coalesce(sum(valeur_produits),0) AS product_value_total,
-          (SELECT count(*) FROM recharge WHERE termine IS NOT TRUE AND rejete IS NOT TRUE) AS deposits_pending_count,
-          (SELECT coalesce(sum(montant),0) FROM recharge WHERE termine IS NOT TRUE AND rejete IS NOT TRUE) AS deposits_pending_amount,
-          (SELECT count(*) FROM recharge WHERE termine IS TRUE) AS deposits_approved_count,
-          (SELECT coalesce(sum(montant),0) FROM recharge WHERE termine IS TRUE) AS deposits_approved_amount,
-          (SELECT count(*) FROM recharge WHERE rejete IS TRUE) AS deposits_rejected_count,
-          (SELECT count(*) FROM retrait WHERE termine IS NOT TRUE AND rejete IS NOT TRUE) AS withdrawals_pending_count,
-          (SELECT coalesce(sum(montant),0) FROM retrait WHERE termine IS NOT TRUE AND rejete IS NOT TRUE) AS withdrawals_pending_amount,
-          (SELECT count(*) FROM retrait WHERE termine IS TRUE) AS withdrawals_approved_count,
-          (SELECT coalesce(sum(montant),0) FROM retrait WHERE termine IS TRUE) AS withdrawals_approved_amount,
-          (SELECT count(*) FROM retrait WHERE rejete IS TRUE) AS withdrawals_rejected_count,
-          (SELECT count(*) FROM produit_user) AS products_owned_count,
-          (SELECT coalesce(sum(montant),0) FROM produit_user) AS products_owned_value,
-          (SELECT count(*) FROM "user" WHERE bonus_claimed_on = (now() AT TIME ZONE 'Africa/Lagos')::date) AS daily_bonus_claims,
-          (SELECT coalesce(sum(CASE greatest(1,least(7,profile.bonus_streak_day))
-            WHEN 1 THEN 10 WHEN 2 THEN 20 WHEN 3 THEN 50 WHEN 4 THEN 80
-            WHEN 5 THEN 150 WHEN 6 THEN 200 ELSE 500 END),0)
-           FROM "user" profile
-           WHERE profile.bonus_claimed_on = (now() AT TIME ZONE 'Africa/Lagos')::date) AS daily_bonus_paid
-        FROM "user"`,
+      const requestedDate = stringArg(args, "p_date", false)?.trim() || null;
+      if (requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+        throw new RpcError("invalid_date", 400, "22023");
+      }
+      const settingsRow = await client.query<{
+        stats_reset_at: Date | null;
+        withdrawal_timezone: string | null;
+      }>(
+        `SELECT stats_reset_at, withdrawal_timezone
+         FROM platform_settings WHERE id = true LIMIT 1`,
       );
-      return result.rows[0];
+      const resetAt = settingsRow.rows[0]?.stats_reset_at ?? null;
+      const tz = settingsRow.rows[0]?.withdrawal_timezone || "Africa/Lagos";
+      const result = await client.query(
+        `WITH ctx AS (
+           SELECT
+             coalesce($1::date, (now() AT TIME ZONE $2)::date) AS target_date,
+             (now() AT TIME ZONE $2)::date AS today_date,
+             $3::timestamptz AS reset_at
+         )
+         SELECT
+           to_char(ctx.target_date, 'YYYY-MM-DD') AS selected_date,
+           ctx.reset_at AS stats_reset_at,
+           count(u.*)::int AS users_total,
+           (count(u.*) FILTER (WHERE u.role = 'user'))::int AS users_regular,
+           (count(u.*) FILTER (WHERE u.role = 'promoter'))::int AS users_promoter,
+           (count(u.*) FILTER (WHERE u.role = 'admin'))::int AS users_admin,
+           (count(u.*) FILTER (WHERE u.is_banned IS TRUE))::int AS users_banned,
+           (count(u.*) FILTER (WHERE u.withdrawal_blocked IS TRUE))::int AS users_withdrawal_blocked,
+           (count(u.*) FILTER (WHERE (u.created_at AT TIME ZONE $2)::date = ctx.target_date))::int AS new_users_selected_date,
+           coalesce(sum(u.solde), 0)::double precision AS wallet_total,
+           coalesce(sum(u.solde_bonus), 0)::double precision AS wallet_bonus_total,
+           coalesce(sum(CASE WHEN u.revenu_auj_jour = ctx.today_date THEN u.revenu_auj ELSE 0 END), 0)::double precision AS revenue_today,
+           coalesce(sum(u.tt_revenu), 0)::double precision AS revenue_all_time,
+           coalesce(sum(u.valeur_produits), 0)::double precision AS product_value_total,
+           coalesce(sum(u."TT_benefice"), 0)::double precision AS commissions_distributed_total,
+           (SELECT count(DISTINCT id)::int FROM produit_user) AS users_with_products_count,
+           (SELECT count(*)::int FROM recharge r, ctx
+             WHERE r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS deposits_pending_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM recharge r, ctx
+             WHERE r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS deposits_pending_amount,
+           (SELECT count(*)::int FROM recharge r, ctx
+             WHERE r.termine IS TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS deposits_approved_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM recharge r, ctx
+             WHERE r.termine IS TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS deposits_approved_amount,
+           (SELECT count(*)::int FROM recharge r, ctx
+             WHERE r.rejete IS TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS deposits_rejected_count,
+           (SELECT count(*)::int FROM recharge r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.today_date
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS deposits_today_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM recharge r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.today_date
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS deposits_today_amount,
+           (SELECT count(*)::int FROM recharge r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.target_date) AS deposits_selected_date_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM recharge r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.target_date) AS deposits_selected_date_amount,
+           (SELECT count(*)::int FROM retrait r, ctx
+             WHERE r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS withdrawals_pending_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM retrait r, ctx
+             WHERE r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS withdrawals_pending_amount,
+           (SELECT count(*)::int FROM retrait r, ctx
+             WHERE r.termine IS TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS withdrawals_approved_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM retrait r, ctx
+             WHERE r.termine IS TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS withdrawals_approved_amount,
+           (SELECT count(*)::int FROM retrait r, ctx
+             WHERE r.rejete IS TRUE
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS withdrawals_rejected_count,
+           (SELECT count(*)::int FROM retrait r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.today_date
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS withdrawals_today_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM retrait r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.today_date
+               AND (ctx.reset_at IS NULL OR r.created_at >= ctx.reset_at)) AS withdrawals_today_amount,
+           (SELECT count(*)::int FROM retrait r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.target_date) AS withdrawals_selected_date_count,
+           (SELECT coalesce(sum(r.montant), 0)::double precision FROM retrait r, ctx
+             WHERE r.termine IS TRUE
+               AND (r.created_at AT TIME ZONE $2)::date = ctx.target_date) AS withdrawals_selected_date_amount,
+           (SELECT count(*)::int FROM produit_user) AS products_owned_count,
+           (SELECT coalesce(sum(montant), 0)::double precision FROM produit_user) AS products_owned_value,
+           (SELECT count(*)::int FROM "user" profile, ctx WHERE profile.bonus_claimed_on = ctx.target_date) AS daily_bonus_claims,
+           (SELECT coalesce(sum(CASE greatest(1, least(7, profile.bonus_streak_day))
+             WHEN 1 THEN 10 WHEN 2 THEN 20 WHEN 3 THEN 50 WHEN 4 THEN 80
+             WHEN 5 THEN 150 WHEN 6 THEN 200 ELSE 500 END), 0)::double precision
+            FROM "user" profile, ctx
+            WHERE profile.bonus_claimed_on = ctx.target_date) AS daily_bonus_paid
+         FROM "user" u
+         CROSS JOIN ctx
+         GROUP BY ctx.target_date, ctx.today_date, ctx.reset_at`,
+        [requestedDate, tz, resetAt],
+      );
+      if (result.rows[0]) return result.rows[0];
+      return {
+        selected_date: requestedDate ?? new Date().toISOString().slice(0, 10),
+        stats_reset_at: resetAt,
+        users_total: 0,
+        users_regular: 0,
+        users_promoter: 0,
+        users_admin: 0,
+        users_banned: 0,
+        users_withdrawal_blocked: 0,
+        new_users_selected_date: 0,
+        wallet_total: 0,
+        wallet_bonus_total: 0,
+        revenue_today: 0,
+        revenue_all_time: 0,
+        product_value_total: 0,
+        commissions_distributed_total: 0,
+        users_with_products_count: 0,
+        deposits_pending_count: 0,
+        deposits_pending_amount: 0,
+        deposits_approved_count: 0,
+        deposits_approved_amount: 0,
+        deposits_rejected_count: 0,
+        deposits_today_count: 0,
+        deposits_today_amount: 0,
+        deposits_selected_date_count: 0,
+        deposits_selected_date_amount: 0,
+        withdrawals_pending_count: 0,
+        withdrawals_pending_amount: 0,
+        withdrawals_approved_count: 0,
+        withdrawals_approved_amount: 0,
+        withdrawals_rejected_count: 0,
+        withdrawals_today_count: 0,
+        withdrawals_today_amount: 0,
+        withdrawals_selected_date_count: 0,
+        withdrawals_selected_date_amount: 0,
+        products_owned_count: 0,
+        products_owned_value: 0,
+        daily_bonus_claims: 0,
+        daily_bonus_paid: 0,
+      };
+    }),
+  admin_reset_dashboard_stats: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const pin = stringArg(args, "p_pin")?.trim() ?? "";
+      if (!/^\d{6}$/.test(pin)) {
+        throw new RpcError("invalid_admin_pin", 400, "22023");
+      }
+      const verified = await verifyAdminCode(client, actor, pin);
+      if (!verified) {
+        throw new RpcError("invalid_admin_pin", 403, "42501");
+      }
+      await client.query(
+        `INSERT INTO platform_settings (id, stats_reset_at, updated_by, updated_at)
+         VALUES (true, now(), $1, now())
+         ON CONFLICT (id) DO UPDATE
+         SET stats_reset_at = now(), updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [actor.id],
+      );
+      await recordAdminAction(client, actor.id, null, "dashboard_stats_reset");
+      return true;
     }),
   admin_list_users: async (args, user) =>
     inTransaction(async (client) => {
@@ -192,12 +328,26 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         throw new RpcError("invalid_user_role", 400, "22023");
       }
       const result = await client.query(
-        `SELECT id, email, role, is_banned, solde, revenu_auj, revenu_auj_jour,
-          tt_recharge, tt_retrait, tt_revenu, valeur_produits, created_at
-         FROM "user"
-         WHERE ($1 = 'all' OR role = $1)
-           AND ($2::text IS NULL OR email ILIKE '%' || $2 || '%' OR id::text ILIKE '%' || $2 || '%')
-         ORDER BY created_at DESC NULLS LAST, id LIMIT 250`,
+        `SELECT u.id, u.email, a.phone AS account_phone,
+          coalesce(nullif(u.telephone, ''), nullif(u.whatsapp, ''), a.phone) AS telephone,
+          u.whatsapp, u.pays, u.code_invitation, u.code_parrain, u.parrain_id,
+          u.role, u.is_banned, u.withdrawal_blocked, u.require_referral_for_withdrawal,
+          u.solde, u.revenu_auj, u.revenu_auj_jour,
+          u.tt_recharge, u.tt_retrait, u.tt_revenu, u.valeur_produits,
+          u."TT_benefice" AS total_commissions,
+          u.uv_lv1, u.uv_lv2, u.uv_lv3, u.created_at
+         FROM "user" u
+         LEFT JOIN auth_accounts a ON a.id = u.id
+         WHERE ($1 = 'all' OR u.role = $1)
+           AND ($2::text IS NULL
+             OR u.id::text ILIKE '%' || $2 || '%'
+             OR coalesce(a.phone, '') ILIKE '%' || $2 || '%'
+             OR coalesce(u.telephone, '') ILIKE '%' || $2 || '%'
+             OR coalesce(u.whatsapp, '') ILIKE '%' || $2 || '%'
+             OR coalesce(u.email, '') ILIKE '%' || $2 || '%'
+             OR coalesce(u.code_invitation, '') ILIKE '%' || $2 || '%'
+             OR coalesce(u.code_parrain, '') ILIKE '%' || $2 || '%')
+         ORDER BY u.created_at DESC NULLS LAST, u.id LIMIT 250`,
         [role, search],
       );
       return result.rows;
@@ -206,17 +356,49 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
     inTransaction(async (client) => {
       await requireAdmin(client, user, true);
       const userId = stringArg(args, "p_user_id") ?? "";
-      const result = await client.query(
-        `SELECT id, email, role, is_banned, solde, solde_bonus, tt_recharge,
-          tt_retrait, tt_revenu, tt_revenucumule, revenu_auj, revenu_auj_jour,
-          revenu_hash, tt_machine, valeur_produits, revenu_minage, valeur_minage,
-          code_invitation, code_parrain, parrain_id, pays, whatsapp, telephone,
-          niveau_cm, created_at
-         FROM "user" WHERE id = $1`,
+      const profileResult = await client.query(
+        `SELECT u.num, u.id, u.email, a.phone AS account_phone,
+          coalesce(nullif(u.telephone, ''), nullif(u.whatsapp, ''), a.phone) AS telephone,
+          coalesce(nullif(u.whatsapp, ''), a.phone) AS whatsapp,
+          u.role, u.is_banned, u.withdrawal_blocked, u.require_referral_for_withdrawal,
+          u.solde, u.solde_bonus, u.tt_recharge, u.tt_retrait, u.tt_revenu,
+          u.tt_revenucumule, u.revenu_auj, u.revenu_auj_jour, u.revenu_hash,
+          u.tt_machine, u.valeur_produits, u.revenu_minage, u.valeur_minage,
+          u.code_invitation, u.code_parrain, u.parrain_id, u.pays, u.niveau_cm,
+          u.uv_lv1, u.uv_lv2, u.uv_lv3, u.tt_parrainage,
+          u.benef_lv1, u.benef_lv2, u.benef_lv3, u."TT_benefice",
+          u.has_purchased_product, u.created_at
+         FROM "user" u
+         LEFT JOIN auth_accounts a ON a.id = u.id
+         WHERE u.id = $1`,
         [userId],
       );
-      if (!result.rows[0]) throw new RpcError("user_not_found", 404, "P0002");
-      return result.rows[0];
+      if (!profileResult.rows[0]) throw new RpcError("user_not_found", 404, "P0002");
+      const accountResult = await client.query(
+        `SELECT phone, created_at, updated_at AS last_sign_in_at
+         FROM auth_accounts WHERE id = $1`,
+        [userId],
+      );
+      const bankcardResult = await client.query(
+        `SELECT numero, nom_client, methode, created_at
+         FROM bankcard WHERE id = $1`,
+        [userId],
+      );
+      const historyResult = await client.query(
+        `SELECT id, ip_address, old_numero, new_numero,
+          old_nom_client, new_nom_client, old_methode, new_methode, created_at
+         FROM bankcard_audit_log
+         WHERE user_id = $1
+         ORDER BY created_at DESC, id DESC
+         LIMIT 50`,
+        [userId],
+      );
+      return {
+        profile: profileResult.rows[0],
+        account: accountResult.rows[0] ?? null,
+        bankcard: bankcardResult.rows[0] ?? null,
+        bankcard_history: historyResult.rows,
+      };
     }),
   admin_change_user_role: async (args, user) =>
     inTransaction(async (client) => {
@@ -327,7 +509,10 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
     inTransaction(async (client) => {
       const actor = await requireAdmin(client, user, true);
       const userId = stringArg(args, "p_user_id") ?? "";
-      const num = positiveInteger(args, "p_num");
+      const num =
+        args.p_position_num !== undefined
+          ? positiveInteger(args, "p_position_num")
+          : positiveInteger(args, "p_num");
       const result = await client.query(
         "DELETE FROM produit_user WHERE num = $1 AND id = $2 RETURNING montant, nom",
         [num, userId],
@@ -338,6 +523,294 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
         amount: result.rows[0].montant,
       });
       return true;
+    }),
+  admin_set_withdrawal_blocked: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const userId = stringArg(args, "p_user_id") ?? "";
+      const blocked = booleanArg(args, "p_blocked");
+      const result = await client.query(
+        'UPDATE "user" SET withdrawal_blocked = $2 WHERE id = $1 RETURNING id',
+        [userId, blocked],
+      );
+      if (!result.rowCount) throw new RpcError("user_not_found", 404, "P0002");
+      await recordAdminAction(
+        client,
+        actor.id,
+        userId,
+        blocked ? "user_withdrawal_blocked" : "user_withdrawal_unblocked",
+      );
+      return true;
+    }),
+  admin_set_require_referral: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const userId = stringArg(args, "p_user_id") ?? "";
+      const required = booleanArg(args, "p_required");
+      const result = await client.query(
+        'UPDATE "user" SET require_referral_for_withdrawal = $2 WHERE id = $1 RETURNING id',
+        [userId, required],
+      );
+      if (!result.rowCount) throw new RpcError("user_not_found", 404, "P0002");
+      await recordAdminAction(
+        client,
+        actor.id,
+        userId,
+        required ? "user_require_referral_enabled" : "user_require_referral_disabled",
+      );
+      return true;
+    }),
+  admin_change_own_password: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const currentPassword = stringArg(args, "p_current_password") ?? "";
+      const newPassword = stringArg(args, "p_new_password") ?? "";
+      if (newPassword.length < 8 || newPassword.length > 128) {
+        throw new RpcError("invalid_password", 400, "22023");
+      }
+      const stored = await client.query<{ password_hash: string }>(
+        "SELECT password_hash FROM auth_accounts WHERE id = $1 FOR UPDATE",
+        [actor.id],
+      );
+      if (
+        !stored.rows[0] ||
+        !(await verifyPassword(currentPassword, stored.rows[0].password_hash))
+      ) {
+        throw new RpcError("invalid_current_password", 403, "42501");
+      }
+      await client.query(
+        "UPDATE auth_accounts SET password_hash = $2, updated_at = now() WHERE id = $1",
+        [actor.id, await hashPassword(newPassword)],
+      );
+      await client.query(
+        `UPDATE auth_sessions SET revoked_at = now()
+         WHERE account_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+        [actor.id, actor.sessionId],
+      );
+      await recordAdminAction(client, actor.id, actor.id, "admin_own_password_changed");
+      return true;
+    }),
+  admin_promoter_team: async (args, user) =>
+    inTransaction(async (client) => {
+      await requireAdmin(client, user, true);
+      const promoterId = stringArg(args, "p_promoter_id") ?? "";
+      const search = stringArg(args, "p_search", false)?.trim() || null;
+      const promoter = await client.query<{
+        id: string;
+        role: string;
+        account_phone: string | null;
+        code_invitation: string | null;
+        benef_lv1: number;
+        benef_lv2: number;
+        benef_lv3: number;
+        total_commissions: number;
+      }>(
+        `SELECT u.id, u.role, a.phone AS account_phone, u.code_invitation,
+          coalesce(u.benef_lv1, 0)::double precision AS benef_lv1,
+          coalesce(u.benef_lv2, 0)::double precision AS benef_lv2,
+          coalesce(u.benef_lv3, 0)::double precision AS benef_lv3,
+          coalesce(u."TT_benefice", 0)::double precision AS total_commissions
+         FROM "user" u
+         LEFT JOIN auth_accounts a ON a.id = u.id
+         WHERE u.id = $1`,
+        [promoterId],
+      );
+      if (!promoter.rows[0]) throw new RpcError("user_not_found", 404, "P0002");
+
+      const members = await client.query(
+        `SELECT p.niveau, u.id, a.phone AS account_phone,
+          coalesce(nullif(u.telephone, ''), nullif(u.whatsapp, ''), a.phone) AS telephone,
+          u.code_invitation, u.code_parrain, u.role, u.has_purchased_product,
+          coalesce(u.solde, 0)::double precision AS solde,
+          coalesce(u.tt_recharge, 0)::double precision AS tt_recharge,
+          coalesce(u.valeur_produits, 0)::double precision AS valeur_produits,
+          coalesce(u.tt_machine, 0)::double precision AS tt_machine,
+          (SELECT count(*)::int FROM produit_user pu WHERE pu.id = u.id) AS products_count,
+          u.created_at
+         FROM parrainage p
+         JOIN "user" u ON u.id = p.filleul_id
+         LEFT JOIN auth_accounts a ON a.id = u.id
+         WHERE p.parrain_id = $1
+           AND p.niveau IN (1, 2)
+           AND ($2::text IS NULL
+             OR u.id::text ILIKE '%' || $2 || '%'
+             OR coalesce(a.phone, '') ILIKE '%' || $2 || '%'
+             OR coalesce(u.telephone, '') ILIKE '%' || $2 || '%'
+             OR coalesce(u.code_invitation, '') ILIKE '%' || $2 || '%')
+         ORDER BY p.niveau ASC, u.created_at DESC
+         LIMIT 500`,
+        [promoterId, search],
+      );
+
+      const summary = await client.query(
+        `SELECT
+          (count(*) FILTER (WHERE p.niveau = 1))::int AS team_lv1_count,
+          (count(*) FILTER (WHERE p.niveau = 2))::int AS team_lv2_count,
+          (count(*) FILTER (WHERE u.has_purchased_product IS TRUE OR coalesce(u.valeur_produits, 0) > 0))::int AS investors_count,
+          coalesce(sum(u.tt_recharge), 0)::double precision AS team_total_deposits,
+          coalesce(sum(u.valeur_produits), 0)::double precision AS team_total_investment
+         FROM parrainage p
+         JOIN "user" u ON u.id = p.filleul_id
+         WHERE p.parrain_id = $1 AND p.niveau IN (1, 2)`,
+        [promoterId],
+      );
+
+      return {
+        promoter: promoter.rows[0],
+        summary: summary.rows[0] ?? {
+          team_lv1_count: 0,
+          team_lv2_count: 0,
+          investors_count: 0,
+          team_total_deposits: 0,
+          team_total_investment: 0,
+        },
+        members: members.rows,
+      };
+    }),
+  admin_bulk_credit_accounts: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const rawPhones = args.p_phones;
+      if (!Array.isArray(rawPhones) || rawPhones.length === 0 || rawPhones.length > 200) {
+        throw new RpcError("invalid_phone_list", 400, "22023");
+      }
+      const phones = Array.from(
+        new Set(
+          rawPhones
+            .map((entry) => String(entry ?? "").replace(/\D/g, "").trim())
+            .filter((entry) => entry.length >= 6 && entry.length <= 15),
+        ),
+      );
+      if (!phones.length) {
+        throw new RpcError("invalid_phone_list", 400, "22023");
+      }
+      const creditAmount = numberArg(args, "p_amount", false) ?? 0;
+      if (
+        !Number.isFinite(creditAmount) ||
+        creditAmount < 0 ||
+        creditAmount > 1_000_000_000
+      ) {
+        throw new RpcError("invalid_bulk_amount", 400, "22023");
+      }
+      const reason = stringArg(args, "p_reason")?.trim() ?? "";
+      if (!reason || reason.length > 300) {
+        throw new RpcError("invalid_reason", 400, "22023");
+      }
+      const roleChoice = stringArg(args, "p_role", false)?.trim() || "keep";
+      if (!["keep", "user", "promoter"].includes(roleChoice)) {
+        throw new RpcError("invalid_bulk_role", 400, "22023");
+      }
+      const productIdValue = numberArg(args, "p_product_id", false);
+      const productId =
+        productIdValue === null ? null : positiveInteger(args, "p_product_id");
+
+      let productRow: {
+        id: number;
+        nom_produits: string;
+        image: string | null;
+        montant: number;
+        revenus: number;
+        periode: string | null;
+        temps: number;
+        taux: string | null;
+      } | null = null;
+      if (productId !== null) {
+        const product = await client.query<{
+          id: number;
+          nom_produits: string;
+          image: string | null;
+          montant: number;
+          revenus: number;
+          periode: string | null;
+          temps: number;
+          taux: string | null;
+        }>(
+          `SELECT * FROM "Produits" WHERE id = $1 AND disponibilite IS TRUE
+           AND coalesce(montant,0) > 0 AND coalesce(temps,0) > 0 AND revenus IS NOT NULL
+           FOR SHARE`,
+          [productId],
+        );
+        if (!product.rows[0]) {
+          throw new RpcError("product_unavailable", 404, "P0002");
+        }
+        productRow = product.rows[0];
+      }
+
+      if (creditAmount === 0 && roleChoice === "keep" && !productRow) {
+        throw new RpcError("no_bulk_action_selected", 400, "22023");
+      }
+
+      const matched = await client.query<{
+        id: string;
+        phone: string;
+        role: string;
+      }>(
+        `SELECT a.id, a.phone, u.role
+         FROM auth_accounts a
+         JOIN "user" u ON u.id = a.id
+         WHERE a.phone = ANY($1::text[])
+         FOR UPDATE OF u`,
+        [phones],
+      );
+      const byPhone = new Map(matched.rows.map((r) => [r.phone, r]));
+      const missing = phones.filter((phone) => !byPhone.has(phone));
+      if (missing.length > 0) {
+        throw new RpcError(`users_not_found:${missing.join(",")}`, 404, "P0002");
+      }
+
+      for (const account of matched.rows) {
+        if (creditAmount > 0) {
+          const nextBalance = await applyBalanceDelta(
+            client,
+            account.id,
+            creditAmount,
+          );
+          if (nextBalance === null) {
+            throw new RpcError("balance_update_failed", 400, "22023");
+          }
+        }
+        if (roleChoice !== "keep" && account.role !== "admin") {
+          await client.query('UPDATE "user" SET role = $2 WHERE id = $1', [
+            account.id,
+            roleChoice,
+          ]);
+        }
+        if (productRow) {
+          await client.query(
+            `INSERT INTO produit_user
+              (id, produit_id, nom, image, montant, revenu, periode, temps, taux,
+               collecte, expires_at, request_id, request_version)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,now() + interval '24 hours',$10,2)`,
+            [
+              account.id,
+              productRow.id,
+              productRow.nom_produits,
+              productRow.image,
+              productRow.montant,
+              productRow.revenus,
+              productRow.periode,
+              productRow.temps,
+              productRow.taux,
+              randomUUID(),
+            ],
+          );
+          await client.query(
+            'UPDATE "user" SET tt_machine = coalesce(tt_machine,0) + $2 WHERE id = $1',
+            [account.id, productRow.montant],
+          );
+        }
+        await recordAdminAction(client, actor.id, account.id, "bulk_account_credit", {
+          amount: creditAmount,
+          reason,
+          role: roleChoice,
+          product_id: productRow?.id ?? null,
+        });
+      }
+
+      return {
+        processed_count: matched.rows.length,
+        total_credited: creditAmount * matched.rows.length,
+      };
     }),
   admin_set_user_banned: async (args, user) =>
     inTransaction(async (client) => {
@@ -544,14 +1017,20 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const status = stringArg(args, "p_status") ?? "";
       const search = stringArg(args, "p_search", false)?.trim() || null;
       const result = await client.query(
-        `SELECT r.num, 'DEP-' || lpad(r.num::text, 6, '0') AS site_reference,
-          r.created_at, r.id, u.email, u.pays,
+        `SELECT r.num,
+          coalesce(r.site_reference, 'DEP-' || lpad(r.num::text, 6, '0')) AS site_reference,
+          r.created_at, r.id, u.email, u.pays, u.role AS user_role,
+          a.phone AS account_phone,
+          coalesce(nullif(u.telephone, ''), nullif(u.whatsapp, ''), a.phone) AS user_telephone,
+          u.code_invitation, u.code_parrain,
           r.montant, r.numero_compte, r.reseau, r.traitement, r.termine, r.rejete,
           r.ppay_country_iso, r.ppay_merchant_order_no, r.ppay_provider_order_id,
           r.ppay_state, r.ppay_pay_data_type, r.ppay_pay_data,
           r.ppay_channel_order_no, r.ppay_error_message, r.ppay_submitted_at,
           r.ppay_checked_at
-         FROM recharge r LEFT JOIN "user" u ON u.id = r.id
+         FROM recharge r
+         LEFT JOIN "user" u ON u.id = r.id
+         LEFT JOIN auth_accounts a ON a.id = r.id
          WHERE CASE $1
            WHEN 'pending' THEN r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
            WHEN 'approved' THEN r.termine IS TRUE
@@ -559,9 +1038,16 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
            WHEN 'all' THEN true
            ELSE false END
          AND ($2::text IS NULL OR r.id::text ILIKE '%' || $2 || '%'
-           OR coalesce(u.email,'') ILIKE '%' || $2 || '%'
-            OR r.numero_compte ILIKE '%' || $2 || '%'
-            OR ('DEP-' || lpad(r.num::text, 6, '0')) ILIKE '%' || $2 || '%')
+           OR coalesce(a.phone, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.telephone, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.whatsapp, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.email, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.code_invitation, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.code_parrain, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.numero_compte, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.ppay_merchant_order_no, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.ppay_provider_order_id, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.site_reference, 'DEP-' || lpad(r.num::text, 6, '0')) ILIKE '%' || $2 || '%')
          ORDER BY r.created_at DESC, r.num DESC LIMIT 250`,
         [status, search],
       );
@@ -605,14 +1091,20 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       const status = stringArg(args, "p_status") ?? "";
       const search = stringArg(args, "p_search", false)?.trim() || null;
       const result = await client.query(
-        `SELECT r.num, 'RET-' || lpad(r.num::text, 6, '0') AS site_reference,
-          r.created_at, r.id, u.email, u.pays,
+        `SELECT r.num,
+          coalesce(r.site_reference, 'RET-' || lpad(r.num::text, 6, '0')) AS site_reference,
+          r.created_at, r.id, u.email, u.pays, u.role AS user_role,
+          a.phone AS account_phone,
+          coalesce(nullif(u.telephone, ''), nullif(u.whatsapp, ''), a.phone) AS user_telephone,
+          u.code_invitation, u.code_parrain,
           r.montant, r.methode, r.adresse, r.traitement, r.termine, r.rejete,
-          r.frais, r.montant_net, r.ppay_country_iso, r.ppay_merchant_order_no,
+          r.frais, r.montant_net, r.solde_reserve, r.ppay_country_iso, r.ppay_merchant_order_no,
           r.ppay_provider_order_id, r.ppay_state, r.ppay_channel_order_no,
           r.ppay_voucher, r.ppay_error_message, r.ppay_submitted_at,
           r.ppay_checked_at
-         FROM retrait r LEFT JOIN "user" u ON u.id = r.id
+         FROM retrait r
+         LEFT JOIN "user" u ON u.id = r.id
+         LEFT JOIN auth_accounts a ON a.id = r.id
          WHERE CASE $1
            WHEN 'pending' THEN r.termine IS NOT TRUE AND r.rejete IS NOT TRUE
            WHEN 'approved' THEN r.termine IS TRUE
@@ -620,9 +1112,16 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
            WHEN 'all' THEN true
            ELSE false END
          AND ($2::text IS NULL OR r.id::text ILIKE '%' || $2 || '%'
-           OR coalesce(u.email,'') ILIKE '%' || $2 || '%'
-            OR r.adresse ILIKE '%' || $2 || '%'
-            OR ('RET-' || lpad(r.num::text, 6, '0')) ILIKE '%' || $2 || '%')
+           OR coalesce(a.phone, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.telephone, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.whatsapp, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.email, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.code_invitation, '') ILIKE '%' || $2 || '%'
+           OR coalesce(u.code_parrain, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.adresse, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.ppay_merchant_order_no, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.ppay_provider_order_id, '') ILIKE '%' || $2 || '%'
+           OR coalesce(r.site_reference, 'RET-' || lpad(r.num::text, 6, '0')) ILIKE '%' || $2 || '%')
          ORDER BY r.created_at DESC, r.num DESC LIMIT 250`,
         [status, search],
       );

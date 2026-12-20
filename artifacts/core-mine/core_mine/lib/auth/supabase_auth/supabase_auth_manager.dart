@@ -142,9 +142,14 @@ class SupabaseAuthManager extends AuthManager with EmailSignInManager {
       }
       return authUser;
     } on AuthException catch (e) {
-      final errorMsg = e.message.contains('User already registered')
-          ? 'Error: The email is already in use by a different account'
-          : 'Error: ${e.message!}';
+      final lower = e.message.toLowerCase();
+      final errorMsg = lower.contains('user already registered') ||
+              lower.contains('already exists') ||
+              lower.contains('déjà associé')
+          ? 'Ce numéro de téléphone est déjà utilisé par un autre compte.'
+          : lower.contains('invalid login credentials')
+              ? 'Numéro de téléphone ou mot de passe incorrect.'
+              : e.message;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(errorMsg)),

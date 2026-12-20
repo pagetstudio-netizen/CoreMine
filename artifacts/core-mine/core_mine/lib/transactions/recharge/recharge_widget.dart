@@ -51,13 +51,8 @@ class _RechargeWidgetState extends State<RechargeWidget> {
 
     _model.textController ??= TextEditingController();
     _model.textFieldFocusNode ??= FocusNode();
-    _model.textController?.text = '3000';
     _loadMinimumDeposit();
     _loadRegistrationCountry();
-    _depositStatusTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => _loadLatestPPayDeposit(),
-    );
   }
 
   Future<int?> _loadMinimumDeposit() async {
@@ -68,9 +63,6 @@ class _RechargeWidgetState extends State<RechargeWidget> {
       if (mounted) {
         setState(() {
           _minimumDepositAmount = minimum;
-          if (!_depositAmountEdited) {
-            _model.textController?.text = minimum.toString();
-          }
         });
       }
       return minimum;
@@ -1040,10 +1032,6 @@ class _RechargeWidgetState extends State<RechargeWidget> {
                                         ),
                                       ),
                                     ),
-                                    if (_latestPPayDeposit != null) ...[
-                                      const SizedBox(height: 12),
-                                      _ppayDepositStatusCard(),
-                                    ],
                                   ],
                                 ),
                               ),

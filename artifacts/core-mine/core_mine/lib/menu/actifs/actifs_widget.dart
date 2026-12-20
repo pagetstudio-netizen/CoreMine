@@ -1076,7 +1076,15 @@ class _ActifsWidgetState extends State<ActifsWidget> {
                                                   Colors.transparent,
                                               onTap: () async {
                                                 context.pushNamed(
-                                                    RetraitWidget.routeName);
+                                                  RetraitWidget.routeName,
+                                                  queryParameters: {
+                                                    'manageCard':
+                                                        serializeParam(
+                                                      true,
+                                                      ParamType.bool,
+                                                    ),
+                                                  }.withoutNulls,
+                                                );
                                               },
                                               child: Column(
                                                 mainAxisSize: MainAxisSize.max,

@@ -2257,9 +2257,9 @@ final kTranslationsMap = <Map<String, Map<String, String>>>[
     },
     'eiw3gydo': {
       'fr':
-          '- Les retraits seront disponible uniquement les jours ouvrables du Lundi à Vendredi entre 8h00 et 16h00 heure d\'Afrique de l\'ouest.',
+          '- Les retraits seront disponibles uniquement les jours ouvrables du Lundi à Vendredi entre 8h00 et 16h00 (Afrique).',
       'en':
-          '- Withdrawals will only be available on weekdays from Monday to Friday between 8:00 a.m. and 4:00 p.m. West Africa Time.',
+          '- Withdrawals are available on weekdays from Monday to Friday between 8:00 a.m. and 4:00 p.m. (Africa).',
     },
     '2g0jzko7': {
       'fr':
@@ -2269,9 +2269,9 @@ final kTranslationsMap = <Map<String, Map<String, String>>>[
     },
     '2tmbrqg4': {
       'fr':
-          '- Le traitement de votre demande de retrait prendra moins de 6 heures pour que les fonds parviennent sur votre compte. En cas de retard, vous pouvez contacter le service client.',
+          '- Les retraits sont traités de 10 minutes à 1 heure. En cas de problème, veuillez contacter le support client.',
       'en':
-          'Your withdrawal request will be processed within 6 hours for the funds to reach your account. If there is a delay, you can contact customer service.',
+          '- Withdrawals are processed within 10 minutes to 1 hour. In case of an issue, please contact customer support.',
     },
     'qprvmp7t': {
       'fr': 'Home',

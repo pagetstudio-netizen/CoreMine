@@ -267,6 +267,16 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
               itemBuilder: (context, index) {
                 final row = rows[index];
                 final legacy = (row.requestVersion ?? 1) < 2;
+                final ref = siteTransactionReference(
+                  'DEP',
+                  row.num,
+                  storedReference: row.getField<String>('site_reference'),
+                );
+                final isPromoter = row.getField<String>('user_role') == 'promoter';
+                final accountPhone = row.getField<String>('account_phone') ??
+                    row.getField<String>('user_telephone');
+                final invitationCode = row.getField<String>('code_invitation');
+                final sponsorCode = row.getField<String>('code_parrain');
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Card(
@@ -280,15 +290,28 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                             runSpacing: 10,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text(
-                                'Dépôt ${siteTransactionReference('DEP', row.num)}',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                      color: adminInk,
-                                      fontWeight: FontWeight.w800,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Dépôt $ref',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: adminInk,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                  if (isPromoter) ...[
+                                    const SizedBox(width: 8),
+                                    const AdminBadge(
+                                      label: 'Promoteur',
+                                      color: Color(0xFF80611E),
+                                      icon: Icons.campaign_outlined,
                                     ),
+                                  ],
+                                ],
                               ),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -313,10 +336,20 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                             ],
                           ),
                           const SizedBox(height: 10),
+                          Text('Référence : $ref'),
+                          const SizedBox(height: 6),
                           Text(
-                            'Référence CoreMine : ${row.getField<String>('site_reference') ?? siteTransactionReference('DEP', row.num)}',
+                            'Numéro du compte : ${accountPhone?.isNotEmpty == true ? accountPhone : (row.numeroCompte?.isNotEmpty == true ? row.numeroCompte : 'Non renseigné')}',
                           ),
-                          const SizedBox(height: 10),
+                          if (invitationCode?.isNotEmpty == true ||
+                              sponsorCode?.isNotEmpty == true) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Code invitation : ${invitationCode ?? '—'} · Code parrain : ${sponsorCode?.isNotEmpty == true ? sponsorCode : 'Aucun'}',
+                              style: const TextStyle(color: adminMuted, fontSize: 12),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
                           Text('Réseau : ${row.reseau ?? '—'}'),
                           if (row.reseau == 'PPay') ...[
                             const SizedBox(height: 8),
@@ -327,10 +360,10 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                             if (row.ppayErrorMessage?.isNotEmpty == true)
                               Text('Détail PPay : ${row.ppayErrorMessage}'),
                           ],
-                          const SizedBox(height: 10),
-                          Text(
-                            'Compte : ${row.numeroCompte?.isNotEmpty == true ? row.numeroCompte : 'non fourni'}',
-                          ),
+                          if (row.numeroCompte?.isNotEmpty == true) ...[
+                            const SizedBox(height: 8),
+                            Text('Compte de dépôt : ${row.numeroCompte}'),
+                          ],
                           const SizedBox(height: 10),
                           Text('Demande : ${_date(row.createdAt)}'),
                           if (row.id != null) ...[
@@ -662,6 +695,16 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                 final fee = row.frais ?? (gross * 0.10).round();
                 final net = row.montantNet ?? gross - fee;
                 final reserved = row.soldeReserve == true;
+                final ref = siteTransactionReference(
+                  'RET',
+                  row.num,
+                  storedReference: row.getField<String>('site_reference'),
+                );
+                final isPromoter = row.getField<String>('user_role') == 'promoter';
+                final accountPhone = row.getField<String>('account_phone') ??
+                    row.getField<String>('user_telephone');
+                final invitationCode = row.getField<String>('code_invitation');
+                final sponsorCode = row.getField<String>('code_parrain');
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Card(
@@ -675,15 +718,28 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                             runSpacing: 10,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text(
-                                'Retrait ${siteTransactionReference('RET', row.num)}',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                      color: adminInk,
-                                      fontWeight: FontWeight.w800,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Retrait $ref',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: adminInk,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                  if (isPromoter) ...[
+                                    const SizedBox(width: 8),
+                                    const AdminBadge(
+                                      label: 'Promoteur',
+                                      color: Color(0xFF80611E),
+                                      icon: Icons.campaign_outlined,
                                     ),
+                                  ],
+                                ],
                               ),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -708,10 +764,20 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                             ],
                           ),
                           const SizedBox(height: 10),
+                          Text('Référence : $ref'),
+                          const SizedBox(height: 6),
                           Text(
-                            'Référence CoreMine : ${row.getField<String>('site_reference') ?? siteTransactionReference('RET', row.num)}',
+                            'Numéro du compte : ${accountPhone?.isNotEmpty == true ? accountPhone : 'Non renseigné'}',
                           ),
-                          const SizedBox(height: 10),
+                          if (invitationCode?.isNotEmpty == true ||
+                              sponsorCode?.isNotEmpty == true) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Code invitation : ${invitationCode ?? '—'} · Code parrain : ${sponsorCode?.isNotEmpty == true ? sponsorCode : 'Aucun'}',
+                              style: const TextStyle(color: adminMuted, fontSize: 12),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
                           Text('Méthode : ${row.methode ?? '—'}'),
                           if (row.ppayMerchantOrderNo != null) ...[
                             const SizedBox(height: 8),

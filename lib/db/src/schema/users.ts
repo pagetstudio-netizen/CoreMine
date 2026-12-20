@@ -163,6 +163,10 @@ export const userProfiles = pgTable(
     hasPurchasedProduct: boolean("has_purchased_product")
       .default(false)
       .notNull(),
+    withdrawalBlocked: boolean("withdrawal_blocked").default(false).notNull(),
+    requireReferralForWithdrawal: boolean("require_referral_for_withdrawal")
+      .default(false)
+      .notNull(),
   },
   (table) => ({
     accountUnique: uniqueIndex("user_account_unique").on(table.id),
