@@ -1278,6 +1278,46 @@ export const adminRpcHandlers: Record<string, RpcHandler> = {
       await recordAdminAction(client, actor.id, row.id, approve ? "recharge_approved" : "recharge_rejected", { num });
       return true;
     }),
+  admin_set_provider_reference: async (args, user) =>
+    inTransaction(async (client) => {
+      const actor = await requireAdmin(client, user, true);
+      const kind = (stringArg(args, "p_kind") ?? "").trim().toLowerCase();
+      if (kind !== "deposit" && kind !== "withdrawal") {
+        throw new RpcError("invalid_transaction_kind", 400, "22023");
+      }
+      const num = positiveInteger(args, "p_num");
+      const rawRef = (stringArg(args, "p_provider_reference", false) ?? "").trim();
+      if (rawRef.length > 120) {
+        throw new RpcError("provider_reference_too_long", 400, "22023");
+      }
+      const providerRef = rawRef.length > 0 ? rawRef : null;
+      const table = kind === "deposit" ? "recharge" : "retrait";
+      const updated = await client.query<{ id: string }>(
+        `UPDATE ${table}
+         SET ppay_provider_order_id = $2
+         WHERE num = $1
+         RETURNING id`,
+        [num, providerRef],
+      );
+      const row = updated.rows[0];
+      if (!row) {
+        throw new RpcError(
+          kind === "deposit" ? "recharge_not_found" : "withdrawal_not_found",
+          404,
+          "P0002",
+        );
+      }
+      await recordAdminAction(
+        client,
+        actor.id,
+        row.id,
+        kind === "deposit"
+          ? "recharge_provider_ref_updated"
+          : "withdrawal_provider_ref_updated",
+        { num, provider_reference: providerRef },
+      );
+      return { num, provider_reference: providerRef };
+    }),
   admin_search_withdrawals: async (args, user) =>
     inTransaction(async (client) => {
       await requireAdmin(client, user, true);

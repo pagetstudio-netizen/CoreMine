@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '/backend/supabase/supabase.dart';
 import '/custom_code/site_transaction_reference.dart';
@@ -336,7 +337,27 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          Text('Référence : $ref'),
+                          _AdminReferenceRow(
+                            label: 'Référence',
+                            value: ref,
+                          ),
+                          const SizedBox(height: 6),
+                          _AdminReferenceRow(
+                            label: 'Référence fournisseur',
+                            value: row.ppayProviderOrderId,
+                            onEdit: () async {
+                              final saved = await _editProviderReference(
+                                context,
+                                kind: 'deposit',
+                                num: row.num,
+                                initialValue: row.ppayProviderOrderId,
+                              );
+                              if (saved) {
+                                _reload();
+                                widget.onChanged();
+                              }
+                            },
+                          ),
                           const SizedBox(height: 6),
                           Text(
                             'Numéro du compte : ${accountPhone?.isNotEmpty == true ? accountPhone : (row.numeroCompte?.isNotEmpty == true ? row.numeroCompte : 'Non renseigné')}',
@@ -354,8 +375,11 @@ class _AdminDepositsTabState extends State<AdminDepositsTab> {
                           if (row.reseau == 'PPay') ...[
                             const SizedBox(height: 8),
                             Text('Pays PPay : ${row.ppayCountryIso ?? row.getField<String>('pays') ?? '—'}'),
-                            Text('Référence marchand : ${row.ppayMerchantOrderNo ?? 'pas encore envoyée'}'),
-                            Text('Référence fournisseur : ${row.ppayProviderOrderId ?? '—'}'),
+                            _AdminReferenceRow(
+                              label: 'Référence marchand',
+                              value: row.ppayMerchantOrderNo,
+                              emptyText: 'pas encore envoyée',
+                            ),
                             Text('Statut fournisseur : ${_ppayStatus(row.ppayState?.toString())}'),
                             if (row.ppayErrorMessage?.isNotEmpty == true)
                               Text('Détail PPay : ${row.ppayErrorMessage}'),
@@ -764,7 +788,27 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          Text('Référence : $ref'),
+                          _AdminReferenceRow(
+                            label: 'Référence',
+                            value: ref,
+                          ),
+                          const SizedBox(height: 6),
+                          _AdminReferenceRow(
+                            label: 'Référence fournisseur',
+                            value: row.ppayProviderOrderId,
+                            onEdit: () async {
+                              final saved = await _editProviderReference(
+                                context,
+                                kind: 'withdrawal',
+                                num: row.num,
+                                initialValue: row.ppayProviderOrderId,
+                              );
+                              if (saved) {
+                                _reload();
+                                widget.onChanged();
+                              }
+                            },
+                          ),
                           const SizedBox(height: 6),
                           Text(
                             'Numéro du compte : ${accountPhone?.isNotEmpty == true ? accountPhone : 'Non renseigné'}',
@@ -782,8 +826,10 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
                           if (row.ppayMerchantOrderNo != null) ...[
                             const SizedBox(height: 8),
                             Text('Pays PPay : ${row.ppayCountryIso ?? '—'}'),
-                            Text('Référence marchand : ${row.ppayMerchantOrderNo}'),
-                            Text('Référence fournisseur : ${row.ppayProviderOrderId ?? '—'}'),
+                            _AdminReferenceRow(
+                              label: 'Référence marchand',
+                              value: row.ppayMerchantOrderNo,
+                            ),
                             Text('Statut fournisseur : ${_ppayStatus(row.ppayState?.toString())}'),
                             if (row.ppayErrorMessage?.isNotEmpty == true)
                               Text('Détail PPay : ${row.ppayErrorMessage}'),
@@ -927,4 +973,130 @@ class _AdminWithdrawalsTabState extends State<AdminWithdrawalsTab> {
           ],
         ),
       );
+}
+
+class _AdminReferenceRow extends StatelessWidget {
+  const _AdminReferenceRow({
+    required this.label,
+    required this.value,
+    this.emptyText = '—',
+    this.onEdit,
+  });
+
+  final String label;
+  final String? value;
+  final String emptyText;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = value?.trim() ?? '';
+    final hasValue = trimmed.isNotEmpty;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            '$label : ${hasValue ? trimmed : emptyText}',
+          ),
+        ),
+        if (hasValue)
+          IconButton(
+            tooltip: 'Copier $label',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.copy_rounded, size: 17, color: adminMuted),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: trimmed));
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('$label copiée : $trimmed'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
+          ),
+        if (onEdit != null)
+          IconButton(
+            tooltip: hasValue
+                ? 'Modifier la référence fournisseur'
+                : 'Configurer la référence fournisseur',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.edit_outlined, size: 17, color: adminInk),
+            onPressed: onEdit,
+          ),
+      ],
+    );
+  }
+}
+
+Future<bool> _editProviderReference(
+  BuildContext context, {
+  required String kind,
+  required int num,
+  String? initialValue,
+}) async {
+  final controller = TextEditingController(text: initialValue?.trim() ?? '');
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Référence fournisseur'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        maxLength: 120,
+        decoration: const InputDecoration(
+          labelText: 'Référence du fournisseur de paiement',
+          hintText: 'Ex. référence PPay / Mobile Money',
+          helperText: 'Laisse vide pour effacer la référence.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    ),
+  );
+  final nextValue = controller.text.trim();
+  controller.dispose();
+  if (confirmed != true || !context.mounted) return false;
+  try {
+    await SupaFlow.client.rpc(
+      'admin_set_provider_reference',
+      params: {
+        'p_kind': kind,
+        'p_num': num,
+        'p_provider_reference': nextValue,
+      },
+    );
+    if (!context.mounted) return true;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          nextValue.isEmpty
+              ? 'Référence fournisseur effacée.'
+              : 'Référence fournisseur enregistrée : $nextValue',
+        ),
+      ),
+    );
+    return true;
+  } catch (e) {
+    if (!context.mounted) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Impossible d’enregistrer la référence : $e')),
+    );
+    return false;
+  }
 }
