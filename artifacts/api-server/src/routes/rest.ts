@@ -66,7 +66,7 @@ const tableDefinitions: Record<string, TableDefinition> = {
       "id", "created_at", "nom", "indicatif", "code_iso", "devise",
       "symbole_devise", "disponibilite",
     ],
-    access: "authenticated",
+    access: "public",
   },
   "Produits": {
     sqlName: '"Produits"',

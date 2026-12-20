@@ -50047,7 +50047,7 @@ var tableDefinitions = {
       "symbole_devise",
       "disponibilite"
     ],
-    access: "authenticated"
+    access: "public"
   },
   "Produits": {
     sqlName: '"Produits"',
