@@ -141,6 +141,9 @@ class _MyAppState extends State<MyApp> {
       ),
       themeMode: _themeMode,
       routerConfig: _router,
+      builder: (context, child) => SelectionArea(
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }
